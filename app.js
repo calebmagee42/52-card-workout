@@ -11,7 +11,10 @@ function load() {
 let db = load();
 db.baselines = db.baselines || [];   // [{date, push, sit, bridge, curl, lb, squat}]
 db.history = db.history || [];       // finished games
-function save() { try { localStorage.setItem(STORE, JSON.stringify(db)); } catch (e) {} }
+function save() {
+  try { localStorage.setItem(STORE, JSON.stringify(db)); } catch (e) {}
+  if (window.Sync) Sync.changed();
+}
 
 const currentBaseline = () => db.baselines[db.baselines.length - 1] || null;
 const daysSince = iso => Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
@@ -204,6 +207,7 @@ function home() {
     ${db.history.length ? `<section class="panel"><h2>Recent workouts</h2>
         ${db.history.slice(0, 3).map(h => `<div class="row"><span>${fmtDate(h.date)}</span><span>${h.cards} / 52 cards</span><b>${h.points} pts</b></div>`).join('')}
         <button class="btn ghost" data-go="history">See all</button></section>` : ''}
+    ${window.Sync ? Sync.panel() : ''}
   `;
 }
 
