@@ -8,6 +8,7 @@ window.Sync = (() => {
   let client = null, user = null, status = '', lastSig = null, timer = null, busy = false;
   try { client = supabase.createClient(SB_URL, SB_KEY); } catch (e) { return null; }
 
+  const errText = e => [e && e.code, e && (e.message || e.error_description || String(e))].filter(Boolean).join(' ');
   const sig = () => JSON.stringify([db.baselines, db.history]);
   const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   function union(local, remote) {
@@ -29,7 +30,7 @@ window.Sync = (() => {
       busy = false;
       await push(true);
     } catch (e) {
-      busy = false; status = 'Sync failed. Will retry.'; refresh();
+      busy = false; status = 'Sync failed: ' + esc(errText(e)); refresh();
     }
   }
 
@@ -45,7 +46,7 @@ window.Sync = (() => {
       if (error) throw error;
       lastSig = s; status = 'Synced ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     } catch (e) {
-      status = 'Sync failed. Will retry.';
+      status = 'Sync failed: ' + esc(errText(e));
     }
     busy = false; refresh();
   }

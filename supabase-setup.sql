@@ -15,3 +15,6 @@ create policy "Users update own data" on public.user_data
   for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "Users delete own data" on public.user_data
   for delete using (auth.uid() = user_id);
+
+-- Let signed-in users reach the table through the app (row-level security still limits them to their own row).
+grant select, insert, update, delete on public.user_data to authenticated;
