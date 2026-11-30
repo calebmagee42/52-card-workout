@@ -30,8 +30,8 @@ function cardInfo(id, mode) {
   if (mode === 'classic') return { id, suit, n, name: CLASSIC[suit], value: n };
   return { id, suit, n, name, pct, type, value: n };
 }
-// Card back shown on the shuffle screen, one per game mode (Classic's is still to be designed).
-const CARD_BACKS = { deck: 'cards/back-deck.svg' };
+// Card back shown on the shuffle screen, one per game mode.
+const CARD_BACKS = { deck: 'cards/back-deck.svg', classic: 'cards/back-classic.svg' };
 const cardImage = (id, mode) => (mode === 'classic' && id[0] !== 'W' ? `cards/classic/${id}.webp` : `cards/${id}.webp`);
 
 // Returns {main, sub} text for a card, with reps doubled when asked.
