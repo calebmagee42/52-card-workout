@@ -48,3 +48,12 @@ const BASELINE_FIELDS = [
   { key: 'lb', label: 'Curl weight (lb)', suit: 'A', hint: 'Every dumbbell card uses this weight until next week.' },
   { key: 'squat', label: 'Bodyweight squats', suit: 'G', hint: '1 squat = 1 second on the wall sit.' },
 ];
+
+// The Classic: every card in a suit is that suit's benchmark move, reps = card number.
+const CLASSIC = {
+  U: 'Push-Ups', C: 'Sit-Ups', L: 'Glute Bridges', A: 'Bicep Curls', G: 'Bodyweight Squats',
+};
+const MODES = {
+  deck: { name: 'The Deck', blurb: 'Five suits of 10 different exercises. Reps scale to your weekly baseline test.' },
+  classic: { name: 'The Classic', blurb: 'One move per suit. The number on the card is your reps. No baseline test needed.' },
+};

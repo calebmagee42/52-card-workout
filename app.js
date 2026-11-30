@@ -1,4 +1,4 @@
-// The Deck: game logic and screens.
+// The Deck app: game logic and screens for both modes (The Deck and The Classic).
 'use strict';
 
 const $app = document.getElementById('app');
@@ -23,18 +23,25 @@ const daysSince = iso => Math.floor((Date.now() - new Date(iso).getTime()) / 864
 const R = (base, pct) => Math.max(1, Math.ceil(base * pct / 100 - 1e-9));
 const ALL_IDS = [...Object.keys(SUITS).flatMap(s => SUITS[s].cards.map((_, i) => s + (i + 1))), 'W1', 'W2'];
 
-function cardInfo(id) {
+function cardInfo(id, mode) {
   if (id[0] === 'W') return { id, wild: true, name: WILDCARDS[id].name, value: WILDCARDS[id].points };
   const suit = id[0], n = +id.slice(1);
   const [name, pct, type] = SUITS[suit].cards[n - 1];
+  if (mode === 'classic') return { id, suit, n, name: CLASSIC[suit], value: n };
   return { id, suit, n, name, pct, type, value: n };
 }
+const cardImage = (id, mode) => (mode === 'classic' && id[0] !== 'W' ? `cards/classic/${id}.webp` : `cards/${id}.webp`);
 
 // Returns {main, sub} text for a card, with reps doubled when asked.
-function cardLabel(id, b, doubled) {
-  const c = cardInfo(id);
+function cardLabel(id, b, doubled, mode) {
+  const c = cardInfo(id, mode);
   const x = doubled ? 2 : 1;
   if (id === 'W2') return { main: 'NEXT CARD ×2', sub: 'Split into 2 sets if you need to' };
+  if (mode === 'classic') {
+    if (id === 'W1') return { main: `${10 * x} BURPEES`, sub: `Step-back burpees${doubled ? ' · Doubled' : ''}` };
+    const r = c.n * x;
+    return { main: c.suit === 'A' ? `${r} @ ${b.lb} LB` : `${r} REP${r === 1 ? '' : 'S'}`, sub: `${c.name} · Card ${c.n}${doubled ? ' · Doubled' : ''}` };
+  }
   if (id === 'W1') {
     const avg = (b.push + b.sit + b.bridge + b.curl + b.squat) / 5;
     return { main: `${R(avg, 30) * x} BURPEES`, sub: `Step-back burpees · 30% of your average baseline` };
@@ -43,7 +50,7 @@ function cardLabel(id, b, doubled) {
   const r = R(base, c.pct) * x;
   const lb = b.lb;
   const main = {
-    reps: `${r} REPS`, side: `${r} / SIDE`, steps: `${r} STEPS EACH WAY`, sec: `${r} SEC`,
+    reps: `${r} REP${r === 1 ? '' : 'S'}`, side: `${r} / SIDE`, steps: `${r} STEPS EACH WAY`, sec: `${r} SEC`,
     secSide: `${r} SEC / SIDE`, hand: `${r} / HAND`, arm: `${r} / ARM`, leg: `${r} / LEG`,
     wt: `${r} @ ${lb} LB`, armWt: `${r} / ARM @ ${lb} LB`, secWt: `${r} SEC @ ${lb} LB`,
   }[c.type];
@@ -56,10 +63,11 @@ function shuffle(a) {
   return a;
 }
 
-function newGame() {
+function newGame(mode, lb) {
   return {
+    mode,
     started: new Date().toISOString(),
-    baseline: currentBaseline(),
+    baseline: mode === 'classic' ? { lb } : currentBaseline(),
     deck: shuffle(ALL_IDS.slice()),  // deck[0] is the card showing once flipped
     flipped: false,
     points: 0,
@@ -92,7 +100,7 @@ function completeCurrent(g) {
   const toasts = [];
   if (g.repeat) {
     // Repeat set after a last-card Double Down: scores the card's points again.
-    const c = cardInfo(g.repeat);
+    const c = cardInfo(g.repeat, g.mode);
     g.points += c.value; g.log.push({ id: 'W2', pts: c.value, note: `Repeat set of ${c.name}` });
     toasts.push(`+${c.value} repeat set`);
     g.deck.shift(); g.repeat = null;
@@ -100,7 +108,7 @@ function completeCurrent(g) {
     return toasts;
   }
   const id = g.deck.shift();
-  const c = cardInfo(id);
+  const c = cardInfo(id, g.mode);
   g.skipChain = []; g.chainPenalty = 0;
   if (id === 'W2') {
     g.done.push(id); g.log.push({ id, pts: 0, note: 'Next card doubled' });
@@ -138,7 +146,7 @@ function skipCurrent(g) {
   const toasts = [];
   if (g.repeat) { g.deck.shift(); g.repeat = null; g.log.push({ id: 'W2', pts: 0, note: 'Repeat set skipped' }); return toasts; }
   const id = g.deck.shift();
-  const c = cardInfo(id);
+  const c = cardInfo(id, g.mode);
   g.deck.push(id);            // card goes to the bottom
   g.skips++; g.seq = []; g.doubleNext = false;
   g.skipChain.push(c.value);
@@ -158,11 +166,11 @@ function skipCurrent(g) {
 
 function finishGame(g) {
   const result = {
-    date: new Date().toISOString(), points: g.points,
+    date: new Date().toISOString(), mode: g.mode || 'deck', points: g.points,
     cards: g.done.length,
     skips: g.skips, log: g.log,
   };
-  db.history.unshift(result);
+  if (result.cards > 0) db.history.unshift(result);   // don't log a workout ended before any card
   db.history = db.history.slice(0, 50);
   db.game = null; db.lastResult = result; save();
   return result;
@@ -181,17 +189,59 @@ const suitDots = () => Object.values(SUITS).map(s => `<span style="color:${s.col
 
 // ---------- screens ----------
 function render() {
-  const view = render.view || (db.game ? 'play' : 'home');
-  ({ home, baseline, setup, play, results, history })[view]();
+  const view = render.view || (db.game ? 'play' : 'menu');
+  ({ menu, home, classic, baseline, setup, play, results, history })[view]();
   window.scrollTo(0, 0);
 }
 function go(view) { render.view = view; render(); }
+
+const modeName = h => MODES[h.mode || 'deck'].name;
+const historyRow = h => `<div class="row"><span>${fmtDate(h.date)}<br><small class="muted">${modeName(h)}</small></span><span>${h.cards} / 52 cards</span><b>${h.points} pts</b></div>`;
+
+function menu() {
+  $app.innerHTML = `
+    <header class="top"><div class="suits">${suitDots()}</div><h1>The Deck</h1><p class="muted">52 cards. Flip, do the card, move on.</p></header>
+    <h2 class="label">Choose a mode</h2>
+    ${Object.entries(MODES).map(([k, m]) => `<button class="mode" data-go="${k === 'deck' ? 'home' : 'classic'}">
+      <img src="${k === 'deck' ? 'cards/U10.webp' : 'cards/classic/U7.webp'}" alt="">
+      <span><b>${m.name}</b><small>${m.blurb}</small></span><i>›</i></button>`).join('')}
+    ${db.history.length ? `<section class="panel"><h2>Recent workouts</h2>
+        ${db.history.slice(0, 3).map(historyRow).join('')}
+        <button class="btn ghost" data-go="history">See all</button></section>` : ''}
+    ${window.Sync ? Sync.panel() : ''}
+  `;
+}
+
+function classic() {
+  const last = db.classicLb || (currentBaseline() || {}).lb || '';
+  $app.innerHTML = `
+    <header class="top"><button class="back" data-go="menu">‹ Menu</button><h1>The Classic</h1>
+      <p class="muted">${MODES.classic.blurb}</p></header>
+    <section class="panel">
+      <ul class="baselines">
+        ${Object.keys(CLASSIC).map(s => `<li><span style="color:${SUITS[s].color}">${SUITS[s].symbol}</span> ${SUITS[s].name}<b>${CLASSIC[s]}</b></li>`).join('')}
+        <li><span>★</span> Full-Body Finisher<b>10 burpees</b></li>
+      </ul>
+      <p class="muted small">Scoring, streaks, runs, skips and Double Down work the same as The Deck. A full deck is 55 reps per suit.</p>
+    </section>
+    <form class="panel" id="cf">
+      <label class="field"><span><i style="color:${SUITS.A.color}">${SUITS.A.symbol}</i> Curl weight for this workout (lb)</span>
+        <input type="number" inputmode="numeric" min="1" max="999" name="lb" value="${last}" required>
+        <small class="muted">Used for every Arms card in this workout.</small></label>
+      <button class="btn primary big" type="submit">Set-up Workout</button>
+    </form>`;
+  document.getElementById('cf').onsubmit = e => {
+    e.preventDefault();
+    db.classicLb = Math.max(1, Math.round(+new FormData(e.target).get('lb')));
+    render.mode = 'classic'; go('setup');
+  };
+}
 
 function home() {
   const b = currentBaseline();
   const due = b && daysSince(b.date) >= 7;
   $app.innerHTML = `
-    <header class="top"><div class="suits">${suitDots()}</div><h1>The Deck</h1><p class="muted">52 cards. Flip, do the card, move on.</p></header>
+    <header class="top"><button class="back" data-go="menu">‹ Menu</button><h1>The Deck</h1><p class="muted">${MODES.deck.blurb}</p></header>
     ${!b ? `<section class="panel"><h2>Start with your baseline test</h2>
         <p>Do one max set with good form of each benchmark move. Every card's reps come from these numbers.</p>
         <button class="btn primary" data-go="baseline">Take baseline test</button></section>`
@@ -201,14 +251,12 @@ function home() {
         <ul class="baselines">
           ${BASELINE_FIELDS.filter(f => f.key !== 'lb').map(f => `<li><span style="color:${SUITS[f.suit].color}">${SUITS[f.suit].symbol}</span> ${f.label}<b>${b[f.key]}${f.key === 'curl' ? ` @ ${b.lb} lb` : ''}</b></li>`).join('')}
         </ul>
-        <button class="btn primary big" data-go="setup">Set-up Workout</button>
+        <button class="btn primary big" id="deck-setup">Set-up Workout</button>
         <button class="btn ghost" data-go="baseline">${due ? 'Take this week\'s baseline test' : 'Retest baseline'}</button>
       </section>`}
-    ${db.history.length ? `<section class="panel"><h2>Recent workouts</h2>
-        ${db.history.slice(0, 3).map(h => `<div class="row"><span>${fmtDate(h.date)}</span><span>${h.cards} / 52 cards</span><b>${h.points} pts</b></div>`).join('')}
-        <button class="btn ghost" data-go="history">See all</button></section>` : ''}
-    ${window.Sync ? Sync.panel() : ''}
   `;
+  const ds = document.getElementById('deck-setup');
+  if (ds) ds.onclick = () => { render.mode = 'deck'; go('setup'); };
 }
 
 function baseline() {
@@ -233,35 +281,36 @@ function baseline() {
 }
 
 function setup() {
-  db.game = newGame(); save();
+  const mode = render.mode || 'deck';
+  db.game = newGame(mode, db.classicLb); save();
   $app.innerHTML = `
     <header class="top"><div class="suits">${suitDots()}</div><h1>Deck shuffled</h1>
-      <p class="muted">52 cards are ready, with this week's reps filled in. Finish the whole deck for a +50 clean deck bonus, or stop whenever you like.</p></header>
+      <p class="muted">${mode === 'classic' ? 'The Classic: 52 cards are ready. The number on each card is your reps' : '52 cards are ready, with this week\'s reps filled in'}. Finish the whole deck for a +50 clean deck bonus, or stop whenever you like.</p></header>
     <section class="panel center">
       <div class="deckback"><span>${suitDots()}</span></div>
       <button class="btn primary big" id="begin">Begin</button>
       <button class="btn ghost" id="cancel">Cancel</button>
     </section>`;
   document.getElementById('begin').onclick = () => { db.game.flipped = true; save(); go('play'); };
-  document.getElementById('cancel').onclick = () => { db.game = null; save(); go('home'); };
+  document.getElementById('cancel').onclick = () => { db.game = null; save(); go(mode === 'classic' ? 'classic' : 'home'); };
 }
 
 function play() {
   const g = db.game;
-  if (!g) return go('home');
+  if (!g) return go('menu');
   if (!g.flipped) { g.flipped = true; save(); }
   if (g.deck.length === 0) { finishGame(g); return go('results'); }
   const isRepeat = !!g.repeat;
   const id = isRepeat ? g.repeat : g.deck[0];
-  const c = cardInfo(id);
-  const lab = cardLabel(id, g.baseline, g.doubleNext && !isRepeat);
+  const c = cardInfo(id, g.mode);
+  const lab = cardLabel(id, g.baseline, g.doubleNext && !isRepeat, g.mode);
   const left = g.deck.length - 1;
   $app.innerHTML = `
     <div class="scorebar"><div><b>${g.points}</b><small>points</small></div><div><b>${g.done.length}</b><small>of 52 done</small></div><div><b>${left}</b><small>left</small></div></div>
     ${g.doubleNext && !isRepeat ? `<p class="banner dd">Double Down! Reps and points are doubled on this card.</p>` : ''}
     ${isRepeat ? `<p class="banner dd">Double Down was the last card. Do another set of this card.</p>` : ''}
     <div class="card flip">
-      <img src="cards/${id}.webp" alt="${esc(c.name)}">
+      <img src="${cardImage(id, g.mode)}" alt="${esc(c.name)}">
       <div class="pill${lab.main.length > 14 ? ' long' : ''}">${esc(lab.main)}</div>
       <div class="sub">${esc(lab.sub)}</div>
     </div>
@@ -289,24 +338,24 @@ function play() {
 
 function results() {
   const r = db.lastResult;
-  if (!r) return go('home');
+  if (!r) return go('menu');
   const bonus = r.log.filter(l => l.bonus && l.pts !== 0);
   $app.innerHTML = `
-    <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1></header>
+    <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1><p class="muted">${modeName(r)}</p></header>
     <section class="panel center">
       <div class="bigscore"><b>${r.points}</b><span>points</span></div>
       <div class="bigscore small"><b>${r.cards} / 52</b><span>cards completed</span></div>
       ${r.skips ? `<p class="muted">${r.skips} skip${r.skips > 1 ? 's' : ''}</p>` : ''}
     </section>
     ${bonus.length ? `<section class="panel"><h2>Bonuses and penalties</h2>${bonus.map(l => `<div class="row"><span>${esc(l.note)}</span><b>${l.pts > 0 ? '+' : ''}${l.pts}</b></div>`).join('')}</section>` : ''}
-    <section class="panel"><button class="btn primary big" data-go="home">Home</button></section>`;
+    <section class="panel"><button class="btn primary big" data-go="menu">Main menu</button></section>`;
   render.view = null;
 }
 
 function history() {
   $app.innerHTML = `
-    <header class="top"><button class="back" data-go="home">‹ Back</button><h1>Workout history</h1></header>
-    <section class="panel">${db.history.map(h => `<div class="row"><span>${fmtDate(h.date)}</span><span>${h.cards} / 52 cards</span><b>${h.points} pts</b></div>`).join('') || '<p class="muted">No workouts yet.</p>'}</section>
+    <header class="top"><button class="back" data-go="menu">‹ Menu</button><h1>Workout history</h1></header>
+    <section class="panel">${db.history.map(historyRow).join('') || '<p class="muted">No workouts yet.</p>'}</section>
     <section class="panel"><h2>Baseline history</h2>${db.baselines.slice().reverse().map(b => `<div class="row"><span>${fmtDate(b.date)}</span><span class="small">${b.push} · ${b.sit} · ${b.bridge} · ${b.curl}@${b.lb} · ${b.squat}</span></div>`).join('')}
     <p class="muted small">Push-ups · sit-ups · bridges · curls@lb · squats</p></section>`;
 }
@@ -317,6 +366,6 @@ document.addEventListener('click', e => {
 });
 
 // Preload all card images so play works offline once opened.
-ALL_IDS.forEach(id => { const i = new Image(); i.src = `cards/${id}.webp`; });
+ALL_IDS.forEach(id => { for (const m of ['deck', 'classic']) { const i = new Image(); i.src = cardImage(id, m); } });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 render();
