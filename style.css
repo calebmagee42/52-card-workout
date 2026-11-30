@@ -112,7 +112,7 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 
 /* ---------- Intro animation (Fan Out) ---------- */
 .intro { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 56px;
-  padding-bottom: 6vh; background: radial-gradient(ellipse at top, var(--felt-hi), var(--felt) 45%, var(--felt-lo));
+  padding-bottom: 16vh; background: radial-gradient(ellipse at top, var(--felt-hi), var(--felt) 45%, var(--felt-lo));
   animation: intro-out .45s ease-in 2.1s forwards; cursor: pointer; }
 .intro-fan { position: relative; width: min(64vw, 280px); height: min(40vw, 175px); animation: intro-rise .4s ease-out both; }
 .intro .mini { position: absolute; left: 50%; bottom: 0; width: 34%; aspect-ratio: 600 / 840; margin-left: -17%; background: var(--panel);
@@ -126,5 +126,5 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
   animation: intro-slide .55s ease-out 1.2s both; }
 @keyframes intro-rise { from { transform: translateY(24px); opacity: 0; } }
 @keyframes intro-fan { from { transform: rotate(0); } }
-@keyframes intro-slide { from { transform: translateX(-40px); opacity: 0; } }
+@keyframes intro-slide { from { transform: translateY(18px); opacity: 0; } }
 @keyframes intro-out { to { opacity: 0; visibility: hidden; } }
