@@ -5,6 +5,7 @@ const SB_URL = 'https://bpobcolqbylzzksktktk.supabase.co';
 const SB_KEY = 'sb_publishable_cayWOjt6yKb7M8opwwYYtQ_weQIE1JA';
 
 window.Sync = (() => {
+  let pendingEmail = '';
   let client = null, user = null, status = '', lastSig = null, timer = null, busy = false;
   try { client = supabase.createClient(SB_URL, SB_KEY); } catch (e) { return null; }
 
@@ -59,8 +60,11 @@ window.Sync = (() => {
   function panel() {
     if (!user) return `<section class="panel" id="sync-panel"><h2>Sync across devices</h2>
       <p class="muted small">Sign in with your email to keep your baselines and history the same on every device.</p>
-      <form id="sync-form"><input class="email" type="email" name="email" placeholder="you@example.com" autocomplete="email" required>
-      <button class="btn" type="submit">Email me a sign-in link</button></form>
+      ${pendingEmail ? `<form id="code-form"><input class="email" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code" maxlength="10" required>
+      <button class="btn primary" type="submit">Sign in with code</button>
+      <button class="btn ghost" type="button" id="code-back">Use a different email</button></form>`
+      : `<form id="sync-form"><input class="email" type="email" name="email" placeholder="you@example.com" autocomplete="email" required>
+      <button class="btn" type="submit">Email me a sign-in code</button></form>`}
       ${status ? `<p class="small">${status}</p>` : ''}</section>`;
     return `<section class="panel" id="sync-panel"><h2>Sync across devices</h2>
       <p class="small">Signed in as <b>${esc(user.email || '')}</b>${status ? ` · ${status}` : ''}</p>
@@ -75,10 +79,22 @@ window.Sync = (() => {
     const { error } = await client.auth.signInWithOtp({
       email, options: { emailRedirectTo: location.origin + location.pathname },
     });
-    status = error ? `Couldn't send: ${esc(error.message)}` : `Check ${esc(email)} for a sign-in link. Open it on this device.`;
+    if (error) status = `Couldn't send: ${esc(error.message)}`;
+    else { pendingEmail = email; status = `We emailed ${esc(email)}. Type the code from the email here, or tap the link in it on this device.`; }
+    refresh();
+  });
+  document.addEventListener('submit', async e => {
+    if (e.target.id !== 'code-form') return;
+    e.preventDefault();
+    const token = String(new FormData(e.target).get('code')).replace(/\s/g, '');
+    status = 'Checking code…'; refresh();
+    const { error } = await client.auth.verifyOtp({ email: pendingEmail, token, type: 'email' });
+    if (error) status = `That code didn't work: ${esc(error.message)}`;
+    else { pendingEmail = ''; status = ''; }
     refresh();
   });
   document.addEventListener('click', async e => {
+    if (e.target.id === 'code-back') { pendingEmail = ''; status = ''; refresh(); return; }
     if (e.target.id !== 'sync-out') return;
     await client.auth.signOut(); status = 'Signed out. Your data stays on this device.'; refresh();
   });
