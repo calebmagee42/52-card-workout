@@ -15,6 +15,21 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="intro" class="intro" aria-hidden="true">
+  <div class="intro-fan"><div class="mini"><span style="color:#B5432F">▲</span></div><div class="mini"><span style="color:#C99A1E">●</span></div><div class="mini"><span style="color:#2E8B57">◆</span></div><div class="mini"><span style="color:#2F6DB5">✚</span></div><div class="mini"><span style="color:#6B4A8A">■</span></div></div>
+  <div class="intro-title">The Deck</div>
+</div>
+<script>
+// Intro animation: plays once each time the app opens, then fades away. Tap to skip.
+(function () {
+  var el = document.getElementById('intro');
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function done() { if (el) { el.remove(); el = null; } }
+  if (reduce) return done();
+  el.addEventListener('click', done);
+  setTimeout(done, 2600);
+})();
+</script>
 <main id="app"></main>
 <div id="toast" class="toast" hidden></div>
 <script src="data.js"></script>
