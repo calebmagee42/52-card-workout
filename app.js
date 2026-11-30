@@ -205,7 +205,7 @@ function menu() {
     <header class="top"><div class="suits">${suitDots()}</div><h1>The Deck</h1><p class="muted">52 cards. Flip, do the card, move on.</p></header>
     <h2 class="label">Choose a mode</h2>
     ${Object.entries(MODES).map(([k, m]) => `<button class="mode" data-go="${k === 'deck' ? 'home' : 'classic'}">
-      <img src="${k === 'deck' ? 'cards/U10.webp' : 'cards/classic/U7.webp'}" alt="">
+      <img src="${CARD_BACKS[k]}" alt="">
       <span><b>${m.name}</b><small>${m.blurb}</small></span><i>›</i></button>`).join('')}
     ${db.history.length ? `<section class="panel"><h2>Recent workouts</h2>
         ${db.history.slice(0, 3).map(historyRow).join('')}
