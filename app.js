@@ -5,15 +5,34 @@ const $app = document.getElementById('app');
 const STORE = 'the-deck-v1';
 
 // ---------- storage ----------
+// Only signed-in people keep data. Guests play from memory, so closing the app forgets everything.
+// The phone keeps a copy of a signed-in person's data (for offline use); sync.js backs it up online.
+const SB_TOKEN_KEY = 'sb-bpobcolqbylzzksktktk-auth-token';
+let signedIn = (() => { try { return !!localStorage.getItem(SB_TOKEN_KEY); } catch (e) { return false; } })();
 function load() {
+  if (!signedIn) return {};
   try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; }
 }
-let db = load();
-db.baselines = db.baselines || [];   // [{date, push, sit, bridge, curl, lb, squat}]
-db.history = db.history || [];       // finished games
+let db = freshDb(load());
+function freshDb(d) {
+  d.baselines = d.baselines || [];   // [{date, push, sit, bridge, curl, lb, squat}]
+  d.history = d.history || [];       // finished games
+  return d;
+}
 function save() {
+  if (!signedIn) return;
   try { localStorage.setItem(STORE, JSON.stringify(db)); } catch (e) {}
   if (window.Sync) Sync.changed();
+}
+// Called by sync.js when sign-in state changes.
+function setSignedIn(on) {
+  if (on === signedIn) return;
+  signedIn = on;
+  if (on) { save(); Splash.leave(); if (['signin', 'signup'].includes(render.view)) go('menu'); }
+  else {
+    try { localStorage.removeItem(STORE); } catch (e) {}
+    db = freshDb({}); render.view = null; render(); Splash.show();
+  }
 }
 
 const currentBaseline = () => db.baselines[db.baselines.length - 1] || null;
@@ -192,7 +211,7 @@ const suitDots = () => Object.values(SUITS).map(s => `<span style="color:${s.col
 // ---------- screens ----------
 function render() {
   const view = render.view || (db.game ? 'play' : 'menu');
-  ({ menu, home, classic, baseline, setup, play, results, history })[view]();
+  ({ menu, home, classic, baseline, setup, play, results, history, signin, signup })[view]();
   window.scrollTo(0, 0);
 }
 function go(view) { render.view = view; render(); }
@@ -210,9 +229,68 @@ function menu() {
     ${db.history.length ? `<section class="panel"><h2>Recent workouts</h2>
         ${db.history.slice(0, 3).map(historyRow).join('')}
         <button class="btn ghost" data-go="history">See all</button></section>` : ''}
-    ${window.Sync ? Sync.panel() : ''}
+    ${signedIn ? (window.Sync ? Sync.panel() : '') : `<section class="panel"><h2>Playing as a guest</h2>
+        <p class="muted small">Nothing is saved while you're a guest. Sign in or create an account to keep your workouts and baselines.</p>
+        <button class="btn primary" id="guest-signin">Sign in or sign up</button></section>`}
   `;
 }
+
+// ---------- login splash, sign in and sign up ----------
+const Splash = {
+  show() { const el = document.getElementById('intro'); if (!el) return; el.classList.remove('leaving'); el.hidden = false; window.__splash.toSplash(true); },
+  leave() { if (window.__splash) window.__splash.leave(); },
+};
+let authStatus = '', authEmail = '';
+function authHead(title) {
+  return `<header class="authhead"><div class="suits">${suitDots()}</div><h1>${title}</h1></header>`;
+}
+function authBack() { return `<button class="back center-back" id="auth-back">‹ Back</button>`; }
+function signin() {
+  $app.innerHTML = `${authHead('Sign In')}
+    <form class="panel" id="signin-form">
+      <label class="lbl" for="si-email">Email</label><input class="email" id="si-email" type="email" name="email" autocomplete="email" placeholder="you@example.com" value="${esc(authEmail)}" required>
+      <label class="lbl" for="si-pw">Password</label><input class="email" id="si-pw" type="password" name="password" autocomplete="current-password" minlength="6" required>
+      <button class="btn primary big" type="submit">Sign In</button>
+      <p class="note">Forgot your password? <button class="linkbtn" type="button" id="send-link">Email me a sign-in link</button></p>
+      ${authStatus ? `<p class="status">${authStatus}</p>` : ''}
+    </form>${authBack()}`;
+}
+function signup() {
+  $app.innerHTML = `${authHead('Sign Up')}
+    <form class="panel" id="signup-form">
+      <label class="lbl" for="su-email">Email</label><input class="email" id="su-email" type="email" name="email" autocomplete="email" placeholder="you@example.com" value="${esc(authEmail)}" required>
+      <label class="lbl" for="su-pw">Password</label><input class="email" id="su-pw" type="password" name="password" autocomplete="new-password" minlength="6" placeholder="6 or more characters" required>
+      <label class="lbl" for="su-pw2">Confirm password</label><input class="email" id="su-pw2" type="password" name="password2" autocomplete="new-password" minlength="6" placeholder="Type it again" required>
+      <button class="btn primary big" type="submit">Create account</button>
+      <p class="note">We'll email you a link to confirm your account.</p>
+      ${authStatus ? `<p class="status">${authStatus}</p>` : ''}
+    </form>${authBack()}`;
+}
+function setAuthStatus(msg) { authStatus = msg; if (['signin', 'signup'].includes(render.view)) render(); }
+document.addEventListener('click', e => {
+  const id = e.target.closest('button') && e.target.closest('button').id;
+  if (id === 'splash-in' || id === 'splash-up') { authStatus = ''; Splash.leave(); go(id === 'splash-in' ? 'signin' : 'signup'); }
+  else if (id === 'splash-guest') { Splash.leave(); render.view = null; render(); }
+  else if (id === 'auth-back') { render.view = null; render(); Splash.show(); }
+  else if (id === 'guest-signin') { Splash.show(); }
+  else if (id === 'send-link') {
+    const email = document.getElementById('si-email').value.trim();
+    if (!email) return setAuthStatus('Type your email above first.');
+    authEmail = email;
+    if (window.Sync) Sync.sendLink(email);
+  }
+});
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'signin-form' && e.target.id !== 'signup-form') return;
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const email = String(fd.get('email')).trim(), pw = String(fd.get('password'));
+  authEmail = email;
+  if (!window.Sync) return setAuthStatus("Can't reach the sign-in service. Check your connection and try again.");
+  if (e.target.id === 'signin-form') Sync.signIn(email, pw);
+  else if (pw !== String(fd.get('password2'))) setAuthStatus("The two passwords don't match.");
+  else Sync.signUp(email, pw);
+});
 
 function classic() {
   const last = db.classicLb || (currentBaseline() || {}).lb || '';
