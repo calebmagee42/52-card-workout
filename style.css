@@ -122,7 +122,7 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .intro .mini:nth-child(2) { transform: rotate(-20deg); }
 .intro .mini:nth-child(4) { transform: rotate(20deg); }
 .intro .mini:nth-child(5) { transform: rotate(40deg); }
-.intro-title { position: relative; left: 14px; font: 700 44px/1 Georgia, "Times New Roman", serif; color: var(--on-felt); text-shadow: 0 2px 8px rgba(0,0,0,.35);
+.intro-title { position: relative; left: 7px; font: 700 44px/1 Georgia, "Times New Roman", serif; color: var(--on-felt); text-shadow: 0 2px 8px rgba(0,0,0,.35);
   animation: intro-slide .55s ease-out 1.2s both; }
 @keyframes intro-rise { from { transform: translateY(24px); opacity: 0; } }
 @keyframes intro-fan { from { transform: rotate(0); } }
