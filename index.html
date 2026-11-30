@@ -15,19 +15,47 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="intro" class="intro" aria-hidden="true">
-  <div class="intro-fan"><div class="mini"><span style="color:#B5432F">▲</span></div><div class="mini"><span style="color:#C99A1E">●</span></div><div class="mini"><span style="color:#2E8B57">◆</span></div><div class="mini"><span style="color:#2F6DB5">✚</span></div><div class="mini"><span style="color:#6B4A8A">■</span></div></div>
-  <div class="intro-title">The Deck</div>
+<div id="intro" class="intro">
+  <div class="intro-brand">
+    <div class="intro-fan"><div class="mini"><span style="color:#B5432F">▲</span></div><div class="mini"><span style="color:#C99A1E">●</span></div><div class="mini"><span style="color:#2E8B57">◆</span></div><div class="mini"><span style="color:#2F6DB5">✚</span></div><div class="mini"><span style="color:#6B4A8A">■</span></div></div>
+    <div class="intro-title">The Deck</div>
+    <div class="intro-tag">It's stacked against you</div>
+  </div>
+  <div class="intro-sheet">
+    <h2>Welcome</h2>
+    <p>Sign in to save your workouts and baselines on every device.</p>
+    <button class="btn primary big" type="button" id="splash-in">Sign In</button>
+    <button class="btn big" type="button" id="splash-up">Sign Up</button>
+    <button class="guest" type="button" id="splash-guest">Continue as guest<small>Your workouts won't be saved</small></button>
+  </div>
 </div>
 <script>
-// Intro animation: plays once each time the app opens, then fades away. Tap to skip.
+// Intro animation, then the login splash. Signed-in people skip the splash and go straight to the menu.
+// Tap during the intro to skip ahead. app.js owns what the splash buttons do (see Splash in app.js).
 (function () {
   var el = document.getElementById('intro');
+  var signedIn = false;
+  try { signedIn = !!localStorage.getItem('sb-bpobcolqbylzzksktktk-auth-token'); } catch (e) {}
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function done() { if (el) { el.remove(); el = null; } }
-  if (reduce) return done();
-  el.addEventListener('click', done);
-  setTimeout(done, 2600);
+  function toSplash(instant) {
+    if (!el || el.classList.contains('splash')) return;
+    var sheet = el.querySelector('.intro-sheet');
+    el.style.setProperty('--brand-mid', Math.max(140, (innerHeight - sheet.offsetHeight) / 2) + 'px');
+    if (instant) el.classList.add('instant');
+    el.classList.add('splash');
+  }
+  function leave() { if (el) { el.hidden = true; el.classList.remove('leaving'); } }
+  window.__splash = { toSplash: toSplash, leave: leave };
+  if (signedIn) {
+    if (reduce) return leave();
+    el.classList.add('leaving');
+    el.addEventListener('click', function () { if (el.classList.contains('leaving')) leave(); });
+    setTimeout(function () { if (el.classList.contains('leaving')) leave(); }, 2600);
+  } else {
+    if (reduce) return toSplash(true);
+    el.addEventListener('click', function (e) { if (!el.classList.contains('splash')) { e.stopPropagation(); toSplash(true); } });
+    setTimeout(function () { toSplash(false); }, 2200);
+  }
 })();
 </script>
 <main id="app"></main>
