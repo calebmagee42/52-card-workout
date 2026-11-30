@@ -30,6 +30,8 @@ function cardInfo(id, mode) {
   if (mode === 'classic') return { id, suit, n, name: CLASSIC[suit], value: n };
   return { id, suit, n, name, pct, type, value: n };
 }
+// Card back shown on the shuffle screen, one per game mode.
+const CARD_BACKS = { deck: 'cards/back-deck.svg', classic: 'cards/back-classic.svg' };
 const cardImage = (id, mode) => (mode === 'classic' && id[0] !== 'W' ? `cards/classic/${id}.webp` : `cards/${id}.webp`);
 
 // Returns {main, sub} text for a card, with reps doubled when asked.
@@ -287,7 +289,7 @@ function setup() {
     <header class="top"><div class="suits">${suitDots()}</div><h1>Deck shuffled</h1>
       <p class="muted">${mode === 'classic' ? 'The Classic: 52 cards are ready. The number on each card is your reps' : '52 cards are ready, with this week\'s reps filled in'}. Finish the whole deck for a +50 clean deck bonus, or stop whenever you like.</p></header>
     <section class="panel center">
-      <div class="deckback"><span>${suitDots()}</span></div>
+      ${CARD_BACKS[mode] ? `<img class="deckimg" src="${CARD_BACKS[mode]}" alt="Card back">` : `<div class="deckback"><span>${suitDots()}</span></div>`}
       <button class="btn primary big" id="begin">Begin</button>
       <button class="btn ghost" id="cancel">Cancel</button>
     </section>`;

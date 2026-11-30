@@ -1,16 +1,17 @@
 :root {
-  --bg: #eae6df; --panel: #fefdf8; --ink: #1c1c1e; --muted: #7d766a; --line: #d8d1c4; --accent: #1c1c1e;
-  --dd: #fff3cd;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #141416; --panel: #222226; --ink: #f2efe8; --muted: #a59e92; --line: #3a3a40; --accent: #f2efe8; --dd: #4a3d12; }
+  /* Card Table theme: green felt table, cream panels, gold buttons. Same look in light and dark mode. */
+  --felt: #14432f; --felt-hi: #1d5a40; --felt-lo: #0c2d1f; --on-felt: #f5efdf; --on-felt-muted: #bcd3c4;
+  --bg: #fffdf6; --panel: #fbf7ec; --ink: #1d1a15; --muted: #7a7262; --line: #e2d9c4;
+  --gold: #c8a24a; --gold-dark: #8e6f27; --accent: #c8a24a; --dd: #f3e2a8;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--ink); }
+html { background: var(--felt-lo); }
+html, body { margin: 0; color: var(--ink); }
 body {
   font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   padding: env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 16px);
   -webkit-tap-highlight-color: transparent;
+  min-height: 100vh; background: radial-gradient(ellipse at top, var(--felt-hi), var(--felt) 45%, var(--felt-lo)) fixed;
 }
 main { max-width: 480px; margin: 0 auto; }
 h1 { font: 700 34px/1.1 Georgia, "Times New Roman", serif; margin: 6px 0 4px; }
@@ -82,3 +83,29 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .mode small { display: block; color: var(--muted); font-size: 14px; margin-top: 2px; }
 .mode i { font-style: normal; font-size: 30px; color: var(--muted); }
 .mode:active { transform: scale(.98); }
+
+/* ---------- Card Table theme ---------- */
+.top, .top h1, .scorebar b, h2.label { color: var(--on-felt); }
+.top .muted, .top .back, h2.label, .scorebar small { color: var(--on-felt-muted); }
+.top h1 { text-shadow: 0 2px 6px rgba(0,0,0,.3); }
+.suits { background: var(--panel); display: inline-block; padding: 4px 10px 4px 18px; border-radius: 999px; box-shadow: 0 3px 10px rgba(0,0,0,.25); }
+.panel, .mode { border: 0; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+.btn.primary { background: var(--gold); color: var(--ink); border-color: var(--gold-dark); box-shadow: 0 3px 0 var(--gold-dark); }
+.btn.primary:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--gold-dark); }
+.btn.ghost { color: var(--on-felt); border-color: rgba(255,255,255,.35); }
+.panel .btn.ghost, .sheet .btn.ghost { color: var(--ink); border-color: var(--line); }
+.field input, .email { background: var(--bg); }
+.field input:focus, .email:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+.mode i { color: var(--gold-dark); }
+.card img { box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.banner { box-shadow: 0 3px 10px rgba(0,0,0,.2); }
+.scorebar b { font-family: Georgia, serif; font-size: 28px; }
+.toast { background: var(--panel); color: var(--ink); border: 2px solid var(--gold); }
+.sheet { box-shadow: 0 -8px 30px rgba(0,0,0,.35); }
+/* Deck back on the shuffle screen: a classic red card back with a gold frame. */
+.deckback {
+  background: repeating-linear-gradient(45deg, #8c2a22 0 8px, #a3342a 8px 16px);
+  border: 8px solid #fbf7ec; outline: 0; box-shadow: inset 0 0 0 3px var(--gold), 0 10px 26px rgba(0,0,0,.35);
+}
+.deckback > span { background: #fbf7ec; padding: 5px 6px 5px 12px; border-radius: 999px; font-size: 18px; letter-spacing: 6px; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+.deckimg { display: block; width: 60%; margin: 8px auto 14px; filter: drop-shadow(0 10px 18px rgba(0,0,0,.35)); }
