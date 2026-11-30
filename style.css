@@ -126,9 +126,9 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .intro .mini:nth-child(2) { transform: rotate(-20deg); }
 .intro .mini:nth-child(4) { transform: rotate(20deg); }
 .intro .mini:nth-child(5) { transform: rotate(40deg); }
-.intro-title { position: relative; left: 7px; margin-top: 56px; font: 700 44px/1 Georgia, "Times New Roman", serif; color: var(--on-felt);
+.intro-title { position: relative; margin-top: 56px; font: 700 44px/1 Georgia, "Times New Roman", serif; color: var(--on-felt);
   text-shadow: 0 2px 8px rgba(0,0,0,.35); animation: intro-slide .55s ease-out 1.2s both; }
-.intro-tag { position: relative; left: 9px; margin-top: 14px; font-size: 13px; letter-spacing: 3px; text-transform: uppercase; color: var(--gold);
+.intro-tag { position: relative; padding-left: 3px; margin-top: 14px; font-size: 13px; letter-spacing: 3px; text-transform: uppercase; color: var(--gold);
   opacity: 0; transition: opacity .5s ease-out .55s; }
 .intro.splash .intro-tag { opacity: 1; }
 .intro-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-width: 520px; margin: 0 auto; background: var(--panel); color: var(--ink);
