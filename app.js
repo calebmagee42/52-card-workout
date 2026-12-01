@@ -269,10 +269,17 @@ function career() {
   const fav = Object.entries(c.modes).sort((p, q) => q[1] - p[1])[0];
   c.fav = fav ? (fav[0] === 'classic' ? 'Classic' : 'Deck') : '—';
   // Last three months, oldest first, including months with no workouts.
+  // Last three months since the player started (first workout or baseline). Until this month has a workout,
+  // the three months end with last month.
   const now = new Date(); c.months = [];
-  for (let k = 2; k >= 0; k--) {
+  const starts = [...h.map(x => x.date), ...db.baselines.map(x => x.date)].sort();
+  const start = starts.length ? new Date(starts[0]) : now, startM = new Date(start.getFullYear(), start.getMonth(), 1);
+  const inMonth = d => h.filter(x => { const t = new Date(x.date); return t.getFullYear() === d.getFullYear() && t.getMonth() === d.getMonth(); });
+  const e = !inMonth(now).length && startM < new Date(now.getFullYear(), now.getMonth(), 1) ? 1 : 0;
+  for (let k = e + 2; k >= e; k--) {
     const d = new Date(now.getFullYear(), now.getMonth() - k, 1);
-    const inM = h.filter(x => { const t = new Date(x.date); return t.getFullYear() === d.getFullYear() && t.getMonth() === d.getMonth(); });
+    if (d < startM) continue;
+    const inM = inMonth(d);
     c.months.push({ name: MON[d.getMonth()], w: inM.length, c: inM.reduce((s, x) => s + x.cards, 0), p: inM.reduce((s, x) => s + x.points, 0), best: inM.reduce((s, x) => Math.max(s, x.points), 0) });
   }
   return c;
