@@ -159,7 +159,7 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 
 /* ---------- Main menu (Flip / MyDeck / Settings) ---------- */
 .menuhead { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 24px 0 4px; }
-.menuhead h1 { margin: 10px 0 2px; color: var(--on-felt); }
+.menuhead h1 { margin: 10px 0 2px; color: var(--on-felt); font-size: 30px; text-wrap: balance; }
 .menutag { font-size: 12px; letter-spacing: 3px; padding-left: 3px; text-transform: uppercase; color: var(--gold); }
 .flipcard { position: relative; display: block; width: min(62%, 260px); aspect-ratio: 600 / 840; margin: 22px auto 0; padding: 0; border: 0;
   border-radius: 7%; background: center / 100% 100% no-repeat; box-shadow: 0 14px 30px rgba(0,0,0,.45); cursor: pointer; }

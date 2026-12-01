@@ -61,7 +61,11 @@ window.Sync = (() => {
   function panel() {
     if (!user) return '';
     const hasPw = !!(user.user_metadata && user.user_metadata.has_password);
+    const uname = (user.user_metadata && user.user_metadata.username) || '';
     return `<section class="panel" id="sync-panel"><h2>Account</h2>
+      <details class="set"${open === 'name' || !uname ? ' open' : ''}><summary><span>Username<small>${uname ? esc(uname) : 'Add a name for your main menu greeting'}</small></span><i>›</i></summary>
+        <form id="name-form"><input class="email" type="text" name="username" placeholder="Username" autocomplete="nickname" maxlength="20" value="${esc(uname)}" required>
+        <button class="btn" type="submit">${uname ? 'Change username' : 'Save username'}</button></form></details>
       <details class="set"${open === 'email' ? ' open' : ''}><summary><span>Email<small>${esc(user.email || '')}</small></span><i>›</i></summary>
         <form id="email-form"><input class="email" type="email" name="email" placeholder="New email address" autocomplete="email" required>
         <button class="btn" type="submit">Change email</button>
@@ -78,9 +82,9 @@ window.Sync = (() => {
     const { error } = await client.auth.signInWithPassword({ email, password });
     setAuthStatus(error ? `Couldn't sign in: ${esc(error.message)}. If you first signed in with an email link, use "Email me a sign-in link" once, then set a password from the menu.` : '');
   }
-  async function signUp(email, password) {
+  async function signUp(email, password, username) {
     setAuthStatus('Creating account…');
-    const { data, error } = await client.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname, data: { has_password: true } } });
+    const { data, error } = await client.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname, data: { has_password: true, username } } });
     if (error) setAuthStatus(`Couldn't create account: ${esc(error.message)}`);
     else if (!data.session) setAuthStatus(`Almost done. Tap the confirm link we emailed to <b>${esc(email)}</b> (any browser is fine), then come back and sign in.`);
     else setAuthStatus('');
@@ -99,6 +103,16 @@ window.Sync = (() => {
     const { error } = await client.auth.updateUser({ password, data: { has_password: true } });
     status = error ? `Couldn't save password: ${esc(error.message)}` : 'Password saved. Use it to sign in on your other devices.';
     open = error ? 'pw' : ''; refresh();
+  });
+  document.addEventListener('submit', async e => {
+    if (e.target.id !== 'name-form') return;
+    e.preventDefault();
+    const username = String(new FormData(e.target).get('username')).trim().slice(0, 20);
+    if (!username) return;
+    status = 'Saving username…'; open = 'name'; refresh();
+    const { error } = await client.auth.updateUser({ data: { username } });
+    status = error ? `Couldn't save username: ${esc(error.message)}` : 'Username saved.';
+    open = error ? 'name' : ''; refresh();
   });
   document.addEventListener('submit', async e => {
     if (e.target.id !== 'email-form') return;
