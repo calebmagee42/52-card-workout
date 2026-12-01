@@ -258,3 +258,11 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .tile2.soon { border: 2px dashed var(--line); }
 .confirm h2 { color: #9b3523; }
 .btn.danger { background: #9b3523; color: #fff; border-color: #9b3523; }
+
+/* MyDeck title: gold ornament with a faint suit row */
+.orn { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 6px; }
+.orn i { flex: 1; max-width: 90px; height: 1px; background: linear-gradient(90deg, transparent, var(--gold)); }
+.orn i:last-child { background: linear-gradient(270deg, transparent, var(--gold)); }
+.orn b { color: var(--gold); font-size: 14px; }
+.orn h1 { margin: 0; color: var(--on-felt); }
+.orn-suits { text-align: center; font-size: 10px; letter-spacing: 9px; padding-left: 9px; margin-top: 4px; opacity: .75; }

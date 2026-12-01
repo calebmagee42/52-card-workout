@@ -320,7 +320,7 @@ function mydeck() {
   const delta = k => { const d = b[k] - first[k]; return bs.length < 2 || !d ? '<span class="eq">–</span>' : d > 0 ? `<span class="up">▲ ${d}</span>` : `<span class="dn">▼ ${-d}</span>`; };
   const left = b ? 7 - daysSince(b.date) : 0;
   $app.innerHTML = `
-    <header class="top">${backTo('menu', 'Menu')}<h1>MyDeck</h1></header>
+    <header class="top">${backTo('menu', 'Menu')}<div class="orn"><i></i><b>✦</b><h1>MyDeck</h1><b>✦</b><i></i></div><div class="orn-suits">${suitDots()}</div></header>
     ${signedIn ? '' : `<p class="banner">You're playing as a guest, so this goes away when you close the app.</p>`}
     ${playerCard()}
     <div class="sect"><h2>Recent hands</h2>${h.length ? '<button class="linkbtn" data-go="history">See all ›</button>' : ''}</div>
