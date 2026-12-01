@@ -483,7 +483,12 @@ async function dealToDeck() {
       Object.assign(f.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', opacity: 0 });
       document.body.appendChild(f); flyers.push([f, r]); c.style.visibility = 'hidden'; });
     parts.forEach(e => { e.style.opacity = ''; e.getAnimations().forEach(a => a.cancel()); });
-    parts.filter(e => e !== hand).forEach((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: i * 60 }));
+    parts.filter(e => e !== hand).forEach((e, i) => {
+      // The baseline panel and tiles glide up from lower down, in step with the hands being dealt.
+      const glide = e.matches('.panel,.tilepair');
+      anim(e, [{ opacity: 0, transform: `translateY(${glide ? 70 : 16}px)` }, { opacity: 1, transform: 'none' }],
+        glide ? { duration: 700, delay: 120 + i * 40, easing: 'cubic-bezier(.2,.7,.2,1)' } : { duration: 340, delay: i * 60 });
+    });
     await Promise.all(flyers.map(([f, r], i) => wait(i * 110).then(() => {
       const c = `translate(${r.width / 2}px,${r.height / 2}px)`, u = `translate(${-r.width / 2}px,${-r.height / 2}px)`, o = { duration: 440, easing: 'cubic-bezier(.2,.8,.25,1)' };
       return Promise.all([anim(f, [{ opacity: 1, transform: `translate(${W - r.left + 20}px,30px)` }, { opacity: 1, transform: 'none' }], o),
