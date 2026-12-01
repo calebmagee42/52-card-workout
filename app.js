@@ -221,7 +221,7 @@ function render() {
   ({ menu, flip, mydeck, settings, home, classic, baseline, setup, play, results, history, signin, signup })[view]();
   window.scrollTo(0, 0);
 }
-function go(view) { render.view = view; render(); }
+function go(view) { render.view = view; render.confirmClear = false; render(); }
 
 const modeName = h => MODES[h.mode || 'deck'].name;
 const historyRow = h => `<div class="row"><span>${fmtDate(h.date)}<br><small class="muted">${modeName(h)}</small></span><span>${h.cards} / 52 cards</span><b>${h.points} pts</b></div>`;
@@ -305,18 +305,29 @@ function playerCard() {
 }
 
 function mydeck() {
-  const h = db.history, b = currentBaseline();
+  const h = db.history, bs = db.baselines, b = currentBaseline(), first = bs[0];
+  const hand = h.slice(0, 5).map(x => `<button class="hcard" data-go="history"><img src="${CARD_BACKS[x.mode || 'deck']}" alt="">
+      <span><b>${fmtDate(x.date)}</b><small>${modeName(x)}</small></span>
+      <span class="hcard-p">${n0(x.points)}<small>POINTS</small></span><span class="hcard-c">${x.cards} / 52 cards</span></button>`).join('');
+  const moves = [['Push', 'push'], ['Sit', 'sit'], ['Bridge', 'bridge'], ['Curl', 'curl'], ['Squat', 'squat']];
+  const delta = k => { const d = b[k] - first[k]; return bs.length < 2 || !d ? '<span class="eq">–</span>' : d > 0 ? `<span class="up">▲ ${d}</span>` : `<span class="dn">▼ ${-d}</span>`; };
+  const left = b ? 7 - daysSince(b.date) : 0;
   $app.innerHTML = `
     <header class="top">${backTo('menu', 'Menu')}<h1>MyDeck</h1></header>
     ${signedIn ? '' : `<p class="banner">You're playing as a guest, so this goes away when you close the app.</p>`}
     ${playerCard()}
-    <section class="panel"><h2>Recent workouts</h2>
-      ${h.slice(0, 3).map(historyRow).join('') || '<p class="muted small">No workouts yet. Tap Flip on the menu to start one.</p>'}
-      ${h.length > 3 ? '<button class="btn ghost" data-go="history">See all workouts</button>' : ''}</section>
-    <section class="panel"><h2>Baseline</h2>
-      ${b ? `<div class="row"><span>Latest (${fmtDate(b.date)})</span><span class="small">${b.push} · ${b.sit} · ${b.bridge} · ${b.curl}@${b.lb} · ${b.squat}</span></div>
-        <button class="btn ghost" data-go="history">Baseline history</button>` : '<p class="muted small">No baseline yet. You take it the first time you play The Deck.</p>'}</section>
-    <section class="panel soon"><h2>Customize your deck</h2><p class="muted small">Coming later</p></section>`;
+    <div class="sect"><h2>Recent hands</h2>${h.length ? '<button class="linkbtn" data-go="history">See all ›</button>' : ''}</div>
+    ${hand ? `<div class="hand">${hand}</div>` : '<p class="muted small onfelt">No workouts yet. Tap Flip on the menu to start one.</p>'}
+    <section class="panel"><h2>Baseline progress</h2>
+      ${b ? `<p class="muted small sub">${bs.length > 1 ? `Since your first test (${new Date(first.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })})` : 'Your first test. Changes show after your next one.'}</p>
+        <div class="prog">${moves.map(([l, k]) => `<div><small>${l}</small><b>${b[k]}</b>${k === 'curl' ? `<em>@${b.lb}lbs</em>` : ''}${delta(k)}</div>`).join('')}</div>
+        <button class="due" data-go="baseline"><span>${left > 0 ? `Retest due in ${left} day${left === 1 ? '' : 's'}` : 'Retest due now'}</span><span>›</span></button>`
+      : '<p class="muted small">No baseline yet. You take it the first time you play The Deck.</p>'}</section>
+    ${render.confirmClear ? `<section class="panel confirm"><h2>Are you sure?</h2>
+        <p class="small">This deletes all ${h.length} workout${h.length === 1 ? '' : 's'} and resets your career stats. Your baselines are kept. This can't be undone.</p>
+        <button class="btn danger" id="clear-yes">Yes, delete all workouts</button><button class="btn ghost" id="clear-no">Cancel</button></section>`
+    : `<div class="tilepair"><button class="tile2 danger" id="clear-hist"${h.length ? '' : ' disabled'}><b>Clear history</b><small>${h.length ? 'Delete all workouts' : 'No workouts to clear'}</small></button>
+        <div class="tile2 soon"><b>Customize</b><small>Coming later</small></div></div>`}`;
 }
 
 function settings() {
@@ -609,6 +620,12 @@ async function dealToFlip(card) {
 
 document.addEventListener('click', e => {
   const pc = e.target.closest('#pcard'); if (pc) { pc.classList.toggle('flipped'); return; }
+  if (e.target.closest('#clear-hist')) { render.confirmClear = true; render(); return; }
+  if (e.target.closest('#clear-no')) { render.confirmClear = false; render(); return; }
+  if (e.target.closest('#clear-yes')) {
+    // Remember when history was cleared so syncing doesn't bring old workouts back from other devices.
+    db.history = []; db.clearedAt = new Date().toISOString(); render.confirmClear = false; save(); render(); toast(['History cleared']); return;
+  }
   const t = e.target.closest('[data-go]');
   if (!t || dealing) return;
   const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
