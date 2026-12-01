@@ -249,7 +249,7 @@ function menu() {
 
 function flip() {
   $app.innerHTML = `
-    <header class="top">${backTo('menu', 'Menu')}<h1>Flip</h1><p class="muted">Choose a game mode.</p></header>
+    <header class="top">${backTo('menu', 'Menu')}<div class="fliphead"><small>Choose your game</small><h1>Flip</h1><i></i><p>Pick a mode. Shuffle up.</p></div></header>
     <h2 class="label">Game modes</h2>
     ${Object.entries(MODES).map(([k, m]) => `<button class="mode" data-go="${k === 'deck' ? 'home' : 'classic'}">
       <img src="${CARD_BACKS[k]}" alt="">
