@@ -48,9 +48,10 @@
   window.__splash = { toSplash: toSplash, leave: leave };
   if (signedIn) {
     if (reduce) return leave();
-    el.classList.add('leaving');
-    el.addEventListener('click', function () { if (el.classList.contains('leaving')) leave(); });
-    setTimeout(function () { if (el.classList.contains('leaving')) leave(); }, 2600);
+    // After the intro plays, the fan gathers and turns into the menu's Flip card (gatherToMenu in app.js). Tap to skip.
+    var skipped = false;
+    el.addEventListener('click', function () { if (!skipped && !el.hidden) { skipped = true; leave(); } });
+    setTimeout(function () { if (skipped || el.hidden) return; skipped = true; if (window.__gather) window.__gather(); else leave(); }, 2100);
   } else {
     if (reduce) return toSplash(true);
     el.addEventListener('click', function (e) { if (!el.classList.contains('splash')) { e.stopPropagation(); toSplash(true); } });

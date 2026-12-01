@@ -28,7 +28,12 @@ function save() {
 function setSignedIn(on) {
   if (on === signedIn) return;
   signedIn = on;
-  if (on) { save(); Splash.leave(); if (['signin', 'signup'].includes(render.view)) go('menu'); }
+  if (on) {
+    save(); Splash.leave();
+    if (['signin', 'signup'].includes(render.view)) {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) go('menu'); else dropToMenu([...$app.children]);
+    }
+  }
   else {
     try { localStorage.removeItem(STORE); } catch (e) {}
     db = freshDb({}); render.view = null; render(); Splash.show();
@@ -379,14 +384,67 @@ function signup() {
     </form>${authBack()}`;
 }
 function setAuthStatus(msg) { authStatus = msg; if (['signin', 'signup'].includes(render.view)) render(); }
+// ---------- Splash to menu ("Gather & Turn"): the fan gathers into one card, turns over to the Art Deco back
+// and settles into the Flip spot. Used by "Continue as guest" and when a signed-in person opens the app. ----------
+async function gatherToMenu() {
+  const intro = document.getElementById('intro');
+  if (dealing || !intro || intro.hidden) { Splash.leave(); return; }
+  dealing = true;
+  const ease = 'cubic-bezier(.2,.8,.2,1)';
+  const anim = (el, k, o) => el.animate(k, Object.assign({ easing: ease, fill: 'both' }, o)).finished;
+  const P = (base, rect) => `translate(${rect.left - base.left}px,${rect.top - base.top}px) scale(${rect.width / base.width},${rect.height / base.height})`;
+  const minis = [...intro.querySelectorAll('.intro-fan .mini')], words = [...intro.querySelectorAll('.intro-title,.intro-tag')];
+  const sheet = intro.querySelector('.intro-sheet');
+  const fl = []; let deco;
+  try {
+    if (render.view !== 'menu') { render.view = null; render(); }
+    const card = $app.querySelector('.flipcard');
+    if (!card) {   // a game in progress opens on the play screen: just fade the intro away
+      await anim(intro, [{ opacity: 1 }, { opacity: 0 }], { duration: 400 }); throw 0;
+    }
+    const r = card.getBoundingClientRect(), parts = [...$app.querySelectorAll('.menuhead,.menupair')];
+    card.style.visibility = 'hidden'; parts.forEach(e => e.style.opacity = 0);
+    if (intro.classList.contains('splash')) anim(sheet, [{ transform: 'none' }, { transform: 'translateY(105%)' }], { duration: 380, easing: 'cubic-bezier(.5,0,.8,.4)' });
+    words.forEach(e => anim(e, [{ opacity: getComputedStyle(e).opacity }, { opacity: 0, transform: 'translateY(-10px)' }], { duration: 300 }));
+    // Lift the five fan cards out as free cards at their exact spots, then let the felt behind them go.
+    const fan = intro.querySelector('.intro-fan').getBoundingClientRect();
+    minis.forEach(m => { const cs = getComputedStyle(m), f = m.cloneNode(true); f.classList.add('fly');
+      Object.assign(f.style, { left: fan.left + m.offsetLeft + 'px', top: fan.top + m.offsetTop + 'px', width: m.offsetWidth + 'px', height: m.offsetHeight + 'px',
+        padding: cs.padding, fontSize: cs.fontSize, transform: cs.transform, transformOrigin: '50% 150%' });
+      document.body.appendChild(f); m.style.visibility = 'hidden'; fl.push(f); });
+    intro.style.background = 'transparent';
+    await Promise.all(fl.map(f => anim(f, [{ transform: getComputedStyle(f).transform }, { transform: 'rotate(0deg)' }], { duration: 420, easing: 'cubic-bezier(.5,0,.3,1)' })));
+    intro.hidden = true;
+    // Keep the top card of the stack (the purple one) so the face you see is the one that turns.
+    const c = fl[fl.length - 1], fr = c.getBoundingClientRect();
+    fl.slice(0, -1).forEach(f => f.remove());
+    c.style.transformOrigin = '50% 50%';
+    await anim(c, [{ transform: 'none' }, { transform: 'scaleX(0.001)' }], { duration: 180, easing: 'cubic-bezier(.6,0,1,1)' }); c.remove();
+    deco = document.createElement('div'); deco.className = 'flyer';
+    Object.assign(deco.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', backgroundImage: `url(${MENU_BACK})`, transform: P(r, fr), zIndex: 60 });
+    document.body.appendChild(deco);
+    const cc = `translate(${r.width / 2}px,0)`, uc = `translate(${-r.width / 2}px,0)`;
+    await deco.animate([{ transform: `${cc} scaleX(0.001) ${uc}` }, { transform: `${cc} scaleX(1) ${uc}` }], { duration: 180, easing: 'cubic-bezier(0,0,.4,1)', composite: 'add', fill: 'both' }).finished;
+    await anim(deco, [{ transform: P(r, fr) }, { transform: P(r, r) }], { duration: 520, easing: 'cubic-bezier(.3,.7,.2,1)' });
+    card.style.visibility = ''; deco.remove();
+    await Promise.all(parts.map((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 360, delay: i * 100 })));
+  } catch (e) {}
+  // Tidy up so the splash can be shown again later (after signing out).
+  fl.forEach(f => f.remove()); if (deco) deco.remove();
+  Splash.leave(); intro.style.background = '';
+  [intro, sheet, ...words, ...minis].forEach(e => { if (!e) return; e.style.visibility = ''; e.getAnimations().forEach(a => { if (!(a instanceof CSSAnimation)) a.cancel(); }); });
+  $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
+  dealing = false;
+}
+window.__gather = gatherToMenu;
 // ---------- Back to the menu: the mode screen clears and the Flip card drops back in with a spin ----------
-async function dropToMenu() {
+async function dropToMenu(leaving) {
   if (dealing) return; dealing = true;
   const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
   const P = (base, rect, dy = 0) => `translate(${rect.left - base.left}px,${rect.top - base.top + dy}px) scale(${rect.width / base.width},${rect.height / base.height})`;
   let deco;
   try {
-    const rs = [...$app.querySelectorAll('.top,.label,.mode')];
+    const rs = leaving || [...$app.querySelectorAll('.top,.label,.mode')];
     await Promise.all(rs.map((e, i) => anim(e, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(24px)' }], { duration: 260, delay: i * 40 })));
     go('menu');
     const card = $app.querySelector('.flipcard'), r = card.getBoundingClientRect(), parts = [...$app.querySelectorAll('.menuhead,.menupair')];
@@ -410,7 +468,9 @@ async function dropToMenu() {
 document.addEventListener('click', e => {
   const id = e.target.closest('button') && e.target.closest('button').id;
   if (id === 'splash-in' || id === 'splash-up') { authStatus = ''; Splash.leave(); go(id === 'splash-in' ? 'signin' : 'signup'); }
-  else if (id === 'splash-guest') { Splash.leave(); render.view = null; render(); }
+  else if (id === 'splash-guest') {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { Splash.leave(); render.view = null; render(); } else gatherToMenu();
+  }
   else if (id === 'auth-back') { render.view = null; render(); Splash.show(); }
   else if (id === 'guest-signin') { Splash.show(); }
   else if (id === 'send-link') {
