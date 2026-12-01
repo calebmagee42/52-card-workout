@@ -28,7 +28,12 @@ function save() {
 function setSignedIn(on) {
   if (on === signedIn) return;
   signedIn = on;
-  if (on) { save(); Splash.leave(); if (['signin', 'signup'].includes(render.view)) go('menu'); }
+  if (on) {
+    save();
+    // Signed in from the form in the splash sheet: the sheet drops away and the fan gathers into the Flip card.
+    if (Splash.formOpen() && !matchMedia('(prefers-reduced-motion: reduce)').matches) gatherToMenu();
+    else { Splash.leave(); render.view = null; render(); }
+  }
   else {
     try { localStorage.removeItem(STORE); } catch (e) {}
     db = freshDb({}); render.view = null; render(); Splash.show();
@@ -217,8 +222,9 @@ const suitDots = () => Object.values(SUITS).map(s => `<span style="color:${s.col
 
 // ---------- screens ----------
 function render() {
+  if (render.lock) { render.later = true; return; }   // a transition owns the screen; redraw when it's done
   const view = render.view || (db.game ? 'play' : 'menu');
-  ({ menu, flip, mydeck, settings, home, classic, baseline, setup, play, results, history, signin, signup })[view]();
+  ({ menu, flip, mydeck, settings, home, classic, baseline, setup, play, results, history })[view]();
   window.scrollTo(0, 0);
 }
 function go(view) { render.view = view; render.confirmClear = false; render(); }
@@ -348,45 +354,123 @@ function settings() {
 
 // ---------- login splash, sign in and sign up ----------
 const Splash = {
-  show() { const el = document.getElementById('intro'); if (!el) return; el.classList.remove('leaving'); el.hidden = false; window.__splash.toSplash(true); },
+  el: () => document.getElementById('intro'),
+  show() { const el = Splash.el(); if (!el) return; el.classList.remove('leaving'); el.hidden = false; Splash.welcome(true); window.__splash.toSplash(true); },
   leave() { if (window.__splash) window.__splash.leave(); },
+  formOpen() { const el = Splash.el(); return !!el && !el.hidden && !el.querySelector('.sheet-form').hidden; },
+  // Swap what the bottom sheet holds: the sheet slides down, changes, and slides back up.
+  async swap(fill, instant) {
+    const el = Splash.el(), sheet = el.querySelector('.intro-sheet');
+    const motion = !instant && !el.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (motion) await sheet.animate([{ transform: 'none' }, { transform: 'translateY(105%)' }], { duration: 260, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'both' }).finished;
+    fill(el); window.__splash.place();
+    if (motion) await sheet.animate([{ transform: 'translateY(105%)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'both' }).finished;
+    sheet.getAnimations().forEach(a => { if (!(a instanceof CSSAnimation)) a.cancel(); });
+  },
+  form(kind) {
+    authStatus = '';
+    return Splash.swap(el => { const f = el.querySelector('.sheet-form');
+      f.innerHTML = kind === 'signin' ? signinForm() : signupForm(); f.hidden = false; el.querySelector('.sheet-welcome').hidden = true; });
+  },
+  welcome(instant) {
+    const el = Splash.el(); if (!el || !Splash.formOpen() && !instant) return;
+    return Splash.swap(el => { const f = el.querySelector('.sheet-form'); f.hidden = true; f.innerHTML = ''; el.querySelector('.sheet-welcome').hidden = false; }, instant);
+  },
 };
 let authStatus = '', authEmail = '', authName = '';
-function authHead(title) {
-  return `<header class="authhead"><div class="suits">${suitDots()}</div><h1>${title}</h1></header>`;
-}
-function authBack() { return `<button class="back center-back" id="auth-back">‹ Back</button>`; }
-function signin() {
-  $app.innerHTML = `${authHead('Sign In')}
-    <form class="panel" id="signin-form">
+function authBack() { return `<button class="back center-back" type="button" id="auth-back">‹ Back</button>`; }
+const statusLine = () => `<p class="status" id="auth-status"${authStatus ? '' : ' hidden'}>${authStatus}</p>`;
+function signinForm() {
+  return `<h2>Sign In</h2>
+    <form id="signin-form">
       <label class="lbl" for="si-email">Email</label><input class="email" id="si-email" type="email" name="email" autocomplete="email" placeholder="you@example.com" value="${esc(authEmail)}" required>
       <label class="lbl" for="si-pw">Password</label><input class="email" id="si-pw" type="password" name="password" autocomplete="current-password" minlength="6" required>
       <button class="btn primary big" type="submit">Sign In</button>
       <p class="note">Forgot your password? <button class="linkbtn" type="button" id="send-link">Email me a sign-in link</button></p>
-      ${authStatus ? `<p class="status">${authStatus}</p>` : ''}
+      ${statusLine()}
     </form>${authBack()}`;
 }
-function signup() {
-  $app.innerHTML = `${authHead('Sign Up')}
-    <form class="panel" id="signup-form">
+function signupForm() {
+  return `<h2>Sign Up</h2>
+    <form id="signup-form">
       <label class="lbl" for="su-name">Username</label><input class="email" id="su-name" type="text" name="username" autocomplete="nickname" maxlength="20" placeholder="What should we call you?" value="${esc(authName)}" required>
       <label class="lbl" for="su-email">Email</label><input class="email" id="su-email" type="email" name="email" autocomplete="email" placeholder="you@example.com" value="${esc(authEmail)}" required>
       <label class="lbl" for="su-pw">Password</label><input class="email" id="su-pw" type="password" name="password" autocomplete="new-password" minlength="6" placeholder="6 or more characters" required>
       <label class="lbl" for="su-pw2">Confirm password</label><input class="email" id="su-pw2" type="password" name="password2" autocomplete="new-password" minlength="6" placeholder="Type it again" required>
       <button class="btn primary big" type="submit">Create account</button>
       <p class="note">We'll email you a link to confirm your account.</p>
-      ${authStatus ? `<p class="status">${authStatus}</p>` : ''}
+      ${statusLine()}
     </form>${authBack()}`;
 }
-function setAuthStatus(msg) { authStatus = msg; if (['signin', 'signup'].includes(render.view)) render(); }
+// Update the message under the form in place, so what's been typed (passwords too) stays put.
+function setAuthStatus(msg) {
+  authStatus = msg; const st = document.getElementById('auth-status'); if (!st) return;
+  st.innerHTML = msg; st.hidden = !msg; if (window.__splash) window.__splash.place();
+}
+// ---------- Splash to menu ("Gather & Turn"): the fan gathers into one card, turns over to the Art Deco back
+// and settles into the Flip spot. Used by "Continue as guest" and when a signed-in person opens the app. ----------
+async function gatherToMenu() {
+  const intro = document.getElementById('intro');
+  if (dealing || !intro || intro.hidden) { Splash.leave(); return; }
+  dealing = true;
+  const ease = 'cubic-bezier(.2,.8,.2,1)';
+  const anim = (el, k, o) => el.animate(k, Object.assign({ easing: ease, fill: 'both' }, o)).finished;
+  const P = (base, rect) => `translate(${rect.left - base.left}px,${rect.top - base.top}px) scale(${rect.width / base.width},${rect.height / base.height})`;
+  const minis = [...intro.querySelectorAll('.intro-fan .mini')], words = [...intro.querySelectorAll('.intro-title,.intro-tag')];
+  const sheet = intro.querySelector('.intro-sheet');
+  const fl = []; let deco;
+  try {
+    if (document.activeElement) document.activeElement.blur();   // put the keyboard away first
+    render.view = null; render(); render.lock = true;
+    const card = $app.querySelector('.flipcard');
+    if (!card) {   // a game in progress opens on the play screen: just fade the intro away
+      await anim(intro, [{ opacity: 1 }, { opacity: 0 }], { duration: 400 }); throw 0;
+    }
+    const r = card.getBoundingClientRect(), parts = [...$app.querySelectorAll('.menuhead,.menupair')];
+    card.style.visibility = 'hidden'; parts.forEach(e => e.style.opacity = 0);
+    if (intro.classList.contains('splash')) anim(sheet, [{ transform: 'none' }, { transform: 'translateY(105%)' }], { duration: 380, easing: 'cubic-bezier(.5,0,.8,.4)' });
+    words.forEach(e => anim(e, [{ opacity: getComputedStyle(e).opacity }, { opacity: 0, transform: 'translateY(-10px)' }], { duration: 300 }));
+    // Lift the five fan cards out as free cards at their exact spots, then let the felt behind them go.
+    const fanEl = intro.querySelector('.intro-fan'), fan = fanEl.getBoundingClientRect(), k = fan.width / fanEl.offsetWidth;   // k: logo shrunk for a tall sheet
+    const px = v => v.split(' ').map(x => parseFloat(x) * k + 'px').join(' ');
+    minis.forEach(m => { const cs = getComputedStyle(m), f = m.cloneNode(true); f.classList.add('fly');
+      Object.assign(f.style, { left: fan.left + m.offsetLeft * k + 'px', top: fan.top + m.offsetTop * k + 'px', width: m.offsetWidth * k + 'px', height: m.offsetHeight * k + 'px',
+        padding: px(cs.padding), fontSize: px(cs.fontSize), borderRadius: px(cs.borderRadius), transform: cs.transform, transformOrigin: '50% 150%' });
+      document.body.appendChild(f); m.style.visibility = 'hidden'; fl.push(f); });
+    intro.style.background = 'transparent';
+    await Promise.all(fl.map(f => anim(f, [{ transform: getComputedStyle(f).transform }, { transform: 'rotate(0deg)' }], { duration: 420, easing: 'cubic-bezier(.5,0,.3,1)' })));
+    intro.hidden = true;
+    // Keep the top card of the stack (the purple one) so the face you see is the one that turns.
+    const c = fl[fl.length - 1], fr = c.getBoundingClientRect();
+    fl.slice(0, -1).forEach(f => f.remove());
+    c.style.transformOrigin = '50% 50%';
+    await anim(c, [{ transform: 'none' }, { transform: 'scaleX(0.001)' }], { duration: 180, easing: 'cubic-bezier(.6,0,1,1)' }); c.remove();
+    deco = document.createElement('div'); deco.className = 'flyer';
+    Object.assign(deco.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', backgroundImage: `url(${MENU_BACK})`, transform: P(r, fr), zIndex: 60 });
+    document.body.appendChild(deco);
+    const cc = `translate(${r.width / 2}px,0)`, uc = `translate(${-r.width / 2}px,0)`;
+    await deco.animate([{ transform: `${cc} scaleX(0.001) ${uc}` }, { transform: `${cc} scaleX(1) ${uc}` }], { duration: 180, easing: 'cubic-bezier(0,0,.4,1)', composite: 'add', fill: 'both' }).finished;
+    await anim(deco, [{ transform: P(r, fr) }, { transform: P(r, r) }], { duration: 520, easing: 'cubic-bezier(.3,.7,.2,1)' });
+    card.style.visibility = ''; deco.remove();
+    await Promise.all(parts.map((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 360, delay: i * 100 })));
+  } catch (e) {}
+  // Tidy up so the splash can be shown again later (after signing out).
+  fl.forEach(f => f.remove()); if (deco) deco.remove();
+  Splash.leave(); intro.style.background = ''; Splash.welcome(true);
+  [intro, sheet, ...words, ...minis].forEach(e => { if (!e) return; e.style.visibility = ''; e.getAnimations().forEach(a => { if (!(a instanceof CSSAnimation)) a.cancel(); }); });
+  $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
+  render.lock = false; if (render.later) { render.later = false; render(); }
+  dealing = false;
+}
+window.__gather = gatherToMenu;
 // ---------- Back to the menu: the mode screen clears and the Flip card drops back in with a spin ----------
-async function dropToMenu() {
+async function dropToMenu(leaving) {
   if (dealing) return; dealing = true;
   const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
   const P = (base, rect, dy = 0) => `translate(${rect.left - base.left}px,${rect.top - base.top + dy}px) scale(${rect.width / base.width},${rect.height / base.height})`;
   let deco;
   try {
-    const rs = [...$app.querySelectorAll('.top,.label,.mode')];
+    const rs = leaving || [...$app.querySelectorAll('.top,.label,.mode')];
     await Promise.all(rs.map((e, i) => anim(e, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(24px)' }], { duration: 260, delay: i * 40 })));
     go('menu');
     const card = $app.querySelector('.flipcard'), r = card.getBoundingClientRect(), parts = [...$app.querySelectorAll('.menuhead,.menupair')];
@@ -409,9 +493,11 @@ async function dropToMenu() {
 
 document.addEventListener('click', e => {
   const id = e.target.closest('button') && e.target.closest('button').id;
-  if (id === 'splash-in' || id === 'splash-up') { authStatus = ''; Splash.leave(); go(id === 'splash-in' ? 'signin' : 'signup'); }
-  else if (id === 'splash-guest') { Splash.leave(); render.view = null; render(); }
-  else if (id === 'auth-back') { render.view = null; render(); Splash.show(); }
+  if (id === 'splash-in' || id === 'splash-up') Splash.form(id === 'splash-in' ? 'signin' : 'signup');
+  else if (id === 'splash-guest') {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { Splash.leave(); render.view = null; render(); } else gatherToMenu();
+  }
+  else if (id === 'auth-back') Splash.welcome();
   else if (id === 'guest-signin') { Splash.show(); }
   else if (id === 'send-link') {
     const email = document.getElementById('si-email').value.trim();

@@ -22,11 +22,14 @@
     <div class="intro-tag">It's stacked against you</div>
   </div>
   <div class="intro-sheet">
-    <h2>Welcome</h2>
-    <p>Sign in to save your workouts and baselines on every device.</p>
-    <button class="btn primary big" type="button" id="splash-in">Sign In</button>
-    <button class="btn big" type="button" id="splash-up">Sign Up</button>
-    <button class="guest" type="button" id="splash-guest">Continue as guest<small>Your workouts won't be saved</small></button>
+    <div class="sheet-welcome">
+      <h2>Welcome</h2>
+      <p>Sign in to save your workouts and baselines on every device.</p>
+      <button class="btn primary big" type="button" id="splash-in">Sign In</button>
+      <button class="btn big" type="button" id="splash-up">Sign Up</button>
+      <button class="guest" type="button" id="splash-guest">Continue as guest<small>Your workouts won't be saved</small></button>
+    </div>
+    <div class="sheet-form" hidden></div>
   </div>
 </div>
 <script>
@@ -37,20 +40,27 @@
   var signedIn = false;
   try { signedIn = !!localStorage.getItem('sb-bpobcolqbylzzksktktk-auth-token'); } catch (e) {}
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Centre the logo in the space above the sheet, shrinking it when a tall sheet (the sign-up form) leaves less room.
+  function place() {
+    var sheet = el.querySelector('.intro-sheet'), brand = el.querySelector('.intro-brand');
+    var room = innerHeight - sheet.offsetHeight, scale = Math.min(1, Math.max(.45, (room - 24) / brand.offsetHeight));
+    el.style.setProperty('--brand-scale', scale);
+    el.style.setProperty('--brand-mid', (scale < 1 ? room / 2 : Math.max(140, room / 2)) + 'px');
+  }
   function toSplash(instant) {
     if (!el || el.classList.contains('splash')) return;
-    var sheet = el.querySelector('.intro-sheet');
-    el.style.setProperty('--brand-mid', Math.max(140, (innerHeight - sheet.offsetHeight) / 2) + 'px');
+    place();
     if (instant) el.classList.add('instant');
     el.classList.add('splash');
   }
   function leave() { if (el) { el.hidden = true; el.classList.remove('leaving'); } }
-  window.__splash = { toSplash: toSplash, leave: leave };
+  window.__splash = { toSplash: toSplash, leave: leave, place: place };
   if (signedIn) {
     if (reduce) return leave();
-    el.classList.add('leaving');
-    el.addEventListener('click', function () { if (el.classList.contains('leaving')) leave(); });
-    setTimeout(function () { if (el.classList.contains('leaving')) leave(); }, 2600);
+    // After the intro plays, the fan gathers and turns into the menu's Flip card (gatherToMenu in app.js). Tap to skip.
+    var skipped = false;
+    el.addEventListener('click', function () { if (!skipped && !el.hidden) { skipped = true; leave(); } });
+    setTimeout(function () { if (skipped || el.hidden) return; skipped = true; if (window.__gather) window.__gather(); else leave(); }, 2100);
   } else {
     if (reduce) return toSplash(true);
     el.addEventListener('click', function (e) { if (!el.classList.contains('splash')) { e.stopPropagation(); toSplash(true); } });
