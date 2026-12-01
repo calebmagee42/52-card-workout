@@ -189,3 +189,6 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .set form { margin-top: 10px; }
 .set form .btn { margin-top: 8px; }
 #sync-panel > .btn { margin-top: 14px; }
+
+/* Flip transition: flying card backs */
+.flyer { position: fixed; z-index: 5; border-radius: 7%; background: center / 100% 100% no-repeat; box-shadow: 0 10px 24px rgba(0,0,0,.45); transform-origin: 0 0; pointer-events: none; }

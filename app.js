@@ -475,9 +475,55 @@ function history() {
     <p class="muted small">Push-ups · sit-ups · bridges · curls@lb · squats</p></section>`;
 }
 
+
+// ---------- Flip transition: the Flip card fans out into the mode card backs and deals them into place ----------
+let dealing = false;
+async function dealToFlip(card) {
+  if (dealing) return; dealing = true;
+  const ease = 'cubic-bezier(.2,.8,.2,1)', wait = ms => new Promise(r => setTimeout(r, ms));
+  const anim = (el, k, o) => el.animate(k, Object.assign({ easing: ease, fill: 'both' }, o)).finished;
+  const delta = (a, b) => `translate(${b.left - a.left}px,${b.top - a.top}px) scale(${b.width / a.width},${b.height / a.height})`;
+  const flyer = (src, r) => { const d = document.createElement('div'); d.className = 'flyer';
+    Object.assign(d.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', backgroundImage: `url(${src})` });
+    document.body.appendChild(d); return d; };
+  const fs = [];
+  try {
+    const r = card.getBoundingClientRect();
+    $app.querySelectorAll('.menuhead,.menupair').forEach(e => anim(e, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(20px)' }], { duration: 260 }));
+    const W = innerWidth, H = innerHeight, w = r.width * .7, h = r.height * .7, centre = { left: W / 2 - w / 2, top: H * .45 - h / 2, width: w, height: h };
+    [CARD_BACKS.deck, CARD_BACKS.classic, MENU_BACK].forEach(s => fs.push(flyer(s, r))); fs[2].style.zIndex = 6; card.style.visibility = 'hidden';
+    const angles = [-20, 0, 20], fanT = k => delta(r, centre) + ` translate(${(k - 1) * w * .5}px,${Math.abs(k - 1) * 12}px) rotate(${angles[k]}deg)`;
+    await Promise.all(fs.map(f => anim(f, [{ transform: 'none' }, { transform: delta(r, centre) }], { duration: 360 })));
+    await Promise.all(fs.map((f, k) => anim(f, [{ transform: delta(r, centre) }, { transform: fanT(k) }], { duration: 360, easing: 'cubic-bezier(.3,1.4,.5,1)' })));
+    await wait(250);
+    go('flip');
+    const imgs = [...$app.querySelectorAll('.mode img')], rs = [...$app.querySelectorAll('.top,.label,.mode')];
+    rs.forEach(e => e.style.opacity = 0); imgs.forEach(i => i.style.visibility = 'hidden');
+    rs.slice(0, 2).forEach((e, i) => anim(e, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: i * 80 }));
+    const jobs = [0, 1].map(k => wait(120 + k * 260).then(() => { const b = imgs[k].getBoundingClientRect();
+        anim(rs[2 + k], [{ opacity: 0, transform: 'translateX(-14px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: 240 });
+        return anim(fs[k], [{ transform: fanT(k) }, { transform: fanT(k) + ' translateY(-18px)', offset: .15 }, { transform: delta(r, b) + ' rotate(-8deg)', offset: .7 }, { transform: delta(r, b) }], { duration: 600 }); })
+      .then(() => { imgs[k].style.visibility = ''; fs[k].remove(); }));
+    // The Flip card itself is dealt up and off the screen with a little spin.
+    const c = `translate(${r.width / 2}px,${r.height / 2}px)`, uc = `translate(${-r.width / 2}px,${-r.height / 2}px)`;
+    const tail = wait(120 + 2 * 260).then(() => Promise.all([
+      anim(fs[2], [{ transform: fanT(2) }, { transform: fanT(2) + ' translateY(-18px)', offset: .15 },
+        { transform: delta(r, { left: W / 2 - w / 2 + w * .35, top: -h * 1.5, width: w, height: h }) + ' rotate(28deg)' }], { duration: 560, easing: 'cubic-bezier(.4,0,.7,.2)' }),
+      fs[2].animate([{ transform: `${c} rotate(0deg) ${uc}` }, { transform: `${c} rotate(0deg) ${uc}`, offset: .15 }, { transform: `${c} rotate(160deg) ${uc}` }],
+        { duration: 560, easing: 'cubic-bezier(.45,0,.75,.4)', composite: 'add', fill: 'both' }).finished,
+      anim(rs[rs.length - 1], [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: 200 })]));
+    await Promise.all([...jobs, tail]);
+  } catch (e) { if (render.view !== 'flip') go('flip'); }
+  fs.forEach(f => f.remove());
+  $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
+  dealing = false;
+}
+
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-go]');
-  if (t) go(t.dataset.go);
+  if (!t || dealing) return;
+  if (t.classList.contains('flipcard') && !matchMedia('(prefers-reduced-motion: reduce)').matches) dealToFlip(t);
+  else go(t.dataset.go);
 });
 
 // Preload all card images so play works offline once opened.
