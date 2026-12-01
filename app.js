@@ -789,9 +789,18 @@ function hand() {
   const n = played.length, step = n > 1 ? Math.min(6.5, 110 / (n - 1)) : 0;
   const fan = played.map((l, i) => { const c = cardInfo(l.id, mode), k = SUIT_LOOK(l.id), num = c.wild ? 'W' : c.n;
     return `<div class="hp-c" style="transform:rotate(${((i - (n - 1) / 2) * step).toFixed(2)}deg)"><i style="color:${k.col}">${num}<br>${k.sym}</i><em style="color:${k.col}">${k.sym}</em></div>`; }).join('');
-  const rows = log.map(l => { const c = cardInfo(l.id, mode), k = SUIT_LOOK(l.id), pts = `${l.pts > 0 ? '+' : ''}${l.pts}`;
-    return l.bonus ? `<div class="row hp-bon"><span><i>✦</i> ${esc(l.note)}</span><b>${pts}</b></div>`
-      : `<div class="row"><span><i style="color:${k.col}">${k.sym}</i> ${esc(c.name)}${l.note ? ` <small class="muted">· ${esc(l.note)}</small>` : ''}</span><b>${pts}</b></div>`; }).join('');
+  // Play by play: one row per card. A bonus or penalty is shown under the card that earned it, not as a row of its own.
+  const sign = v => `${v > 0 ? '+' : ''}${v}`, items = [], extras = [];
+  log.forEach(l => {
+    if (l.id === 'CLEAN') return extras.push(l);
+    if (/^Skip chain/.test(l.note)) return items.push({ id: l.id, pts: 0, note: 'Skipped, moved to bottom', adds: [l] });
+    if (l.bonus) { const last = items[items.length - 1]; return last ? last.adds.push(l) : extras.push(l); }
+    items.push(Object.assign({ adds: [] }, l));
+  });
+  const addLine = a => `<div class="hp-add${a.pts < 0 ? ' neg' : ''}"><span>✦ ${esc(a.note)}</span><b>${sign(a.pts)}</b></div>`;
+  const rows = items.map(l => { const c = cardInfo(l.id, mode), k = SUIT_LOOK(l.id);
+    return `<div class="row hp-row"><div class="hp-main"><span><i style="color:${k.col}">${k.sym}</i> ${esc(c.name)}${l.note ? ` <small class="muted">· ${esc(l.note)}</small>` : ''}</span><b>${sign(l.pts)}</b></div>${l.adds.map(addLine).join('')}</div>`; }).join('')
+    + extras.map(a => `<div class="row hp-row">${addLine(a)}</div>`).join('');
   $app.innerHTML = `
     <header class="top">${backTo('mydeck', 'MyDeck')}<div class="orn"><i></i><b>✦</b><h1>${MON[d.getMonth()]} ${d.getDate()}</h1><b>✦</b><i></i></div>
       <p class="hp-sub">${modeName(h)} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p></header>

@@ -286,4 +286,8 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .hp-tiles b { display: block; font: 700 24px Georgia, serif; font-variant-numeric: tabular-nums; }
 .hp-tiles small { font-size: 10px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
 .panel .row i { font-style: normal; }
-.hp-bon span, .hp-bon b { color: var(--gold-dark); font-weight: 600; }
+.hp-row { display: block; }
+.hp-main { display: flex; justify-content: space-between; gap: 10px; }
+.hp-add { display: flex; justify-content: space-between; gap: 10px; margin: 4px 0 0 22px; padding: 3px 8px; border-radius: 8px; background: #f6ecd0;
+  color: var(--gold-dark); font-size: 13px; font-weight: 600; }
+.hp-add.neg { background: #f6dcd6; color: #9b3a28; }
