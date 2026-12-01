@@ -35,6 +35,10 @@ function setSignedIn(on) {
   }
 }
 
+// The signed-in person's username, read from the saved sign-in (set at sign up or in Settings).
+function userName() {
+  try { const t = JSON.parse(localStorage.getItem(SB_TOKEN_KEY)); return ((t && t.user && t.user.user_metadata) || {}).username || ''; } catch (e) { return ''; }
+}
 const currentBaseline = () => db.baselines[db.baselines.length - 1] || null;
 const daysSince = iso => Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
 
@@ -227,7 +231,7 @@ const backTo = (view, label) => `<button class="back" data-go="${view}">‹ ${la
 // Main menu: Flip (pick a game mode), MyDeck (history and baselines), Settings (account).
 function menu() {
   $app.innerHTML = `
-    <header class="menuhead"><div class="suits">${suitDots()}</div><h1>The Deck</h1><div class="menutag">It's stacked against you</div></header>
+    <header class="menuhead"><div class="suits">${suitDots()}</div><h1>${signedIn ? `Welcome back${userName() ? `, ${esc(userName())}` : ''}` : 'Welcome, guest'}</h1><div class="menutag">Play your cards right</div></header>
     <button class="flipcard" data-go="flip" aria-label="Flip: choose a game mode" style="background-image:url(${MENU_BACK})"><span>Flip</span></button>
     <div class="menupair">
       <button class="tile" data-go="mydeck">${ICON_DECK}<b>MyDeck</b><small>History and baselines</small></button>
@@ -275,7 +279,7 @@ const Splash = {
   show() { const el = document.getElementById('intro'); if (!el) return; el.classList.remove('leaving'); el.hidden = false; window.__splash.toSplash(true); },
   leave() { if (window.__splash) window.__splash.leave(); },
 };
-let authStatus = '', authEmail = '';
+let authStatus = '', authEmail = '', authName = '';
 function authHead(title) {
   return `<header class="authhead"><div class="suits">${suitDots()}</div><h1>${title}</h1></header>`;
 }
@@ -293,6 +297,7 @@ function signin() {
 function signup() {
   $app.innerHTML = `${authHead('Sign Up')}
     <form class="panel" id="signup-form">
+      <label class="lbl" for="su-name">Username</label><input class="email" id="su-name" type="text" name="username" autocomplete="nickname" maxlength="20" placeholder="What should we call you?" value="${esc(authName)}" required>
       <label class="lbl" for="su-email">Email</label><input class="email" id="su-email" type="email" name="email" autocomplete="email" placeholder="you@example.com" value="${esc(authEmail)}" required>
       <label class="lbl" for="su-pw">Password</label><input class="email" id="su-pw" type="password" name="password" autocomplete="new-password" minlength="6" placeholder="6 or more characters" required>
       <label class="lbl" for="su-pw2">Confirm password</label><input class="email" id="su-pw2" type="password" name="password2" autocomplete="new-password" minlength="6" placeholder="Type it again" required>
@@ -349,10 +354,11 @@ document.addEventListener('submit', e => {
   const fd = new FormData(e.target);
   const email = String(fd.get('email')).trim(), pw = String(fd.get('password'));
   authEmail = email;
+  if (e.target.id === 'signup-form') authName = String(fd.get('username') || '').trim().slice(0, 20);
   if (!window.Sync) return setAuthStatus("Can't reach the sign-in service. Check your connection and try again.");
   if (e.target.id === 'signin-form') Sync.signIn(email, pw);
   else if (pw !== String(fd.get('password2'))) setAuthStatus("The two passwords don't match.");
-  else Sync.signUp(email, pw);
+  else Sync.signUp(email, pw, authName);
 });
 
 function classic() {
