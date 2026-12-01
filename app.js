@@ -319,7 +319,7 @@ function playerCard() {
 
 function mydeck() {
   const h = db.history, bs = db.baselines, b = currentBaseline(), first = bs[0];
-  const hand = h.slice(0, 5).map(x => `<button class="hcard" data-go="history"><img src="${CARD_BACKS[x.mode || 'deck']}" alt="">
+  const hand = h.slice(0, 3).map(x => `<button class="hcard" data-go="history"><img src="${CARD_BACKS[x.mode || 'deck']}" alt="">
       <span><b>${fmtDate(x.date)}</b><small>${modeName(x)}</small></span>
       <span class="hcard-p">${n0(x.points)}<small>POINTS</small></span><span class="hcard-c">${x.cards} / 52 cards</span></button>`).join('');
   const moves = [['Push', 'push'], ['Sit', 'sit'], ['Bridge', 'bridge'], ['Curl', 'curl'], ['Squat', 'squat']];
@@ -463,6 +463,64 @@ async function gatherToMenu() {
   dealing = false;
 }
 window.__gather = gatherToMenu;
+// ---------- Menu <-> MyDeck ("Deal the Hand"): the menu slides off, the player card and recent hands are dealt in.
+// Back sweeps them off to the right and slides the menu back in. ----------
+async function dealToDeck() {
+  if (dealing) return; dealing = true;
+  const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
+  const wait = ms => new Promise(r => setTimeout(r, ms)), W = innerWidth, flyers = [];
+  try {
+    await Promise.all([...$app.querySelectorAll('.menuhead,.flipcard,.menupair')].map((e, i) =>
+      anim(e, [{ transform: 'none', opacity: 1 }, { transform: 'translateX(-110%)', opacity: 0 }], { duration: 300, delay: i * 50, easing: 'cubic-bezier(.5,0,.8,.4)' })));
+    go('mydeck');
+    const pc = $app.querySelector('.pcard'), hand = $app.querySelector('.hand'), cards = [...$app.querySelectorAll('.hcard')];
+    const parts = [...$app.querySelectorAll('.top,.banner,.pc-hint,.sect,.hand,.onfelt,.panel,.tilepair')];
+    parts.forEach(e => e.style.opacity = 0); pc.style.opacity = 0;
+    const top = parts.shift(); anim(top, [{ opacity: 0, transform: 'translateY(-14px)' }, { opacity: 1, transform: 'none' }], { duration: 320 });
+    await anim(pc, [{ opacity: 1, transform: `translate(${W}px,40px) rotate(18deg)` }, { opacity: 1, transform: 'none' }], { duration: 520, delay: 80, easing: 'cubic-bezier(.2,.8,.25,1)' });
+    // Deal free-floating copies of the recent hands so nothing clips them on the way in.
+    cards.forEach(c => { const r = c.getBoundingClientRect(), f = c.cloneNode(true); f.classList.add('flyhand');
+      Object.assign(f.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', opacity: 0 });
+      document.body.appendChild(f); flyers.push([f, r]); c.style.visibility = 'hidden'; });
+    parts.forEach(e => { e.style.opacity = ''; e.getAnimations().forEach(a => a.cancel()); });
+    parts.filter(e => e !== hand).forEach((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: i * 60 }));
+    await Promise.all(flyers.map(([f, r], i) => wait(i * 110).then(() => {
+      const c = `translate(${r.width / 2}px,${r.height / 2}px)`, u = `translate(${-r.width / 2}px,${-r.height / 2}px)`, o = { duration: 440, easing: 'cubic-bezier(.2,.8,.25,1)' };
+      return Promise.all([anim(f, [{ opacity: 1, transform: `translate(${W - r.left + 20}px,30px)` }, { opacity: 1, transform: 'none' }], o),
+        f.animate([{ transform: `${c} rotate(16deg) ${u}` }, { transform: `${c} rotate(0deg) ${u}` }], Object.assign({ composite: 'add', fill: 'both' }, o)).finished]);
+    }).then(() => { cards[i].style.visibility = ''; f.remove(); })));
+  } catch (e) { if (render.view !== 'mydeck') go('mydeck'); }
+  flyers.forEach(([f]) => f.remove());
+  $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
+  dealing = false;
+}
+async function sweepToMenu() {
+  if (dealing) return; dealing = true;
+  const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
+  const W = innerWidth, flyers = [], out = 'cubic-bezier(.5,0,.8,.4)';
+  try {
+    window.scrollTo(0, 0);
+    const pc = $app.querySelector('.pcard'), hand = $app.querySelector('.hand');
+    const parts = [...$app.querySelectorAll('.banner,.pc-hint,.sect,.onfelt,.panel,.tilepair')];
+    if (hand) [...hand.children].forEach(c => { const r = c.getBoundingClientRect(), f = c.cloneNode(true); f.classList.add('flyhand');
+      Object.assign(f.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+      document.body.appendChild(f); flyers.push([f, r]); });
+    if (hand) hand.style.visibility = 'hidden';
+    parts.forEach(e => anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 220 }));
+    flyers.slice().reverse().forEach(([f, r], i) => {
+      const c = `translate(${r.width / 2}px,${r.height / 2}px)`, u = `translate(${-r.width / 2}px,${-r.height / 2}px)`, o = { duration: 320, delay: i * 60, easing: out };
+      anim(f, [{ transform: 'none' }, { transform: `translate(${W - r.left + 20}px,30px)` }], o).then(() => f.remove());   // gone once off screen
+      f.animate([{ transform: `${c} rotate(0deg) ${u}` }, { transform: `${c} rotate(16deg) ${u}` }], Object.assign({ composite: 'add', fill: 'both' }, o));
+    });
+    if (pc) await anim(pc, [{ transform: 'none' }, { transform: `translate(${W}px,40px) rotate(18deg)` }], { duration: 380, delay: 150, easing: out });
+    go('menu');
+    await Promise.all([...$app.querySelectorAll('.menuhead,.flipcard,.menupair')].map((e, i) =>
+      anim(e, [{ transform: 'translateX(-110%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, delay: i * 60 })));
+  } catch (e) { if (render.view !== 'menu') go('menu'); }
+  flyers.forEach(([f]) => f.remove());
+  $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
+  dealing = false;
+}
 // ---------- Back to the menu: the mode screen clears and the Flip card drops back in with a spin ----------
 async function dropToMenu(leaving) {
   if (dealing) return; dealing = true;
@@ -724,6 +782,8 @@ document.addEventListener('click', e => {
   const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (motion && t.classList.contains('flipcard')) dealToFlip(t);
   else if (motion && render.view === 'flip' && t.dataset.go === 'menu') dropToMenu();
+  else if (motion && $app.querySelector('.menuhead') && t.dataset.go === 'mydeck') dealToDeck();
+  else if (motion && render.view === 'mydeck' && t.dataset.go === 'menu') sweepToMenu();
   else go(t.dataset.go);
 });
 

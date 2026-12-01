@@ -197,6 +197,7 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 /* Flip transition: flying card backs */
 .mini.fly { position: fixed; z-index: 60; margin: 0; background: var(--panel); border-radius: 10px; box-shadow: 0 6px 14px rgba(0,0,0,.4); display: flex;
   justify-content: flex-start; align-items: flex-start; line-height: 1; font-family: Arial, sans-serif; box-sizing: border-box; pointer-events: none; }
+.hcard.flyhand { position: fixed; z-index: 20; margin: 0; pointer-events: none; transform-origin: 0 0; }
 .flyer { position: fixed; z-index: 5; border-radius: 7%; background: center / 100% 100% no-repeat; box-shadow: 0 10px 24px rgba(0,0,0,.45); transform-origin: 0 0; pointer-events: none; }
 
 /* ---------- MyDeck player card (Art Deco front, sports-card stats back) ---------- */
@@ -240,10 +241,9 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .sect h2 { margin: 0; font: 700 20px Georgia, serif; color: var(--on-felt); }
 .linkbtn { background: none; border: 0; padding: 0; color: var(--gold); font: 600 14px/1 inherit; font-family: inherit; cursor: pointer; }
 .onfelt { color: var(--on-felt-muted); margin: 0 2px 12px; }
-.hand { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 12px; scroll-snap-type: x mandatory; scrollbar-width: none; }
-.hand::-webkit-scrollbar { display: none; }
-.hcard { flex: none; width: 112px; aspect-ratio: 600 / 840; border: 0; border-radius: 10px; background: var(--panel); color: var(--ink); box-shadow: 0 8px 18px rgba(0,0,0,.35);
-  padding: 10px; display: flex; flex-direction: column; justify-content: space-between; text-align: left; position: relative; overflow: hidden; font: inherit; cursor: pointer; scroll-snap-align: start; }
+.hand { display: grid; grid-template-columns: repeat(3, minmax(0, 132px)); justify-content: space-between; gap: 10px; padding: 4px 2px 12px; }
+.hcard { min-width: 0; aspect-ratio: 600 / 840; border: 0; border-radius: 10px; background: var(--panel); color: var(--ink); box-shadow: 0 8px 18px rgba(0,0,0,.35);
+  padding: 10px; display: flex; flex-direction: column; justify-content: space-between; text-align: left; position: relative; overflow: hidden; font: inherit; cursor: pointer; }
 .hcard b { display: block; font: 700 15px Georgia, serif; } .hcard small { display: block; font-size: 11px; color: var(--muted); }
 .hcard img { position: absolute; right: -14px; top: -14px; width: 46px; transform: rotate(14deg); border-radius: 4px; }
 .hcard-p { font: 700 32px/1 Georgia, serif; font-variant-numeric: tabular-nums; }
