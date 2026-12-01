@@ -26,7 +26,7 @@ window.Sync = (() => {
       if (error) throw error;
       const remote = (data && data.data) || {};
       db.baselines = union(db.baselines, remote.baselines).sort(byDate);
-      db.history = union(db.history, remote.history).sort(byDate).reverse().slice(0, 200);
+      db.history = union(db.history, remote.history).sort(byDate).reverse();
       try { localStorage.setItem(STORE, JSON.stringify(db)); } catch (e) {}
       busy = false;
       await push(true);

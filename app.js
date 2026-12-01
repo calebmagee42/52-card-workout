@@ -196,8 +196,10 @@ function finishGame(g) {
     cards: g.done.length,
     skips: g.skips, log: g.log,
   };
+  result.clean = isClean(result); result.run = bestRunOf(result);
   if (result.cards > 0) db.history.unshift(result);   // don't log a workout ended before any card
-  db.history = db.history.slice(0, 50);
+  // Keep every workout for career stats, but only the latest 50 keep their card-by-card log.
+  db.history.forEach((h, i) => { if (i >= 50 && h.log) { h.clean = isClean(h); h.run = bestRunOf(h); delete h.log; } });
   db.game = null; db.lastResult = result; save();
   return result;
 }
@@ -249,13 +251,65 @@ function flip() {
     <div class="mode soon"><span class="soonback">+</span><span><b>More modes</b><small>Coming later</small></span></div>`;
 }
 
+
+// ---------- career stats (player card) ----------
+const isClean = h => h.clean != null ? h.clean : !!(h.log && h.log.some(l => l.id === 'CLEAN'));
+// Longest suit streak, run or Suit Run in a workout (from its scoring log).
+const bestRunOf = h => h.run != null ? h.run : (h.log || []).reduce((m, l) => { const x = /of (\d+)/.exec(l.bonus && l.note || ''); return x ? Math.max(m, +x[1]) : m; }, 0);
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function career() {
+  const h = db.history, c = { workouts: h.length, points: 0, cards: 0, best: null, most: 0, clean: 0, run: 0, modes: {}, since: null };
+  h.forEach(x => {
+    c.points += x.points; c.cards += x.cards; c.most = Math.max(c.most, x.cards);
+    if (!c.best || x.points > c.best.points) c.best = x;
+    if (isClean(x)) c.clean++; c.run = Math.max(c.run, bestRunOf(x));
+    const m = x.mode || 'deck'; c.modes[m] = (c.modes[m] || 0) + 1;
+    if (!c.since || x.date < c.since) c.since = x.date;
+  });
+  const fav = Object.entries(c.modes).sort((p, q) => q[1] - p[1])[0];
+  c.fav = fav ? (fav[0] === 'classic' ? 'Classic' : 'Deck') : '—';
+  // Last three months, oldest first, including months with no workouts.
+  const now = new Date(); c.months = [];
+  for (let k = 2; k >= 0; k--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - k, 1);
+    const inM = h.filter(x => { const t = new Date(x.date); return t.getFullYear() === d.getFullYear() && t.getMonth() === d.getMonth(); });
+    c.months.push({ name: MON[d.getMonth()], w: inM.length, c: inM.reduce((s, x) => s + x.cards, 0), p: inM.reduce((s, x) => s + x.points, 0), best: inM.reduce((s, x) => Math.max(s, x.points), 0) });
+  }
+  return c;
+}
+const n0 = v => Number(v).toLocaleString('en-US');
+function playerCard() {
+  const c = career(), b = currentBaseline(), name = signedIn ? (userName() || 'Player') : 'Guest', ini = esc(name[0].toUpperCase());
+  const since = c.since ? `${MON[new Date(c.since).getMonth()]} ’${String(new Date(c.since).getFullYear()).slice(2)}` : 'today';
+  const full = iso => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const tot = c.months.reduce((t, m) => ({ w: t.w + m.w, c: t.c + m.c, p: t.p + m.p, best: Math.max(t.best, m.best) }), { w: 0, c: 0, p: 0, best: 0 });
+  const stat = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
+  return `<button class="pcard" id="pcard" type="button" aria-label="Player card. Tap to flip."><div class="pc-in">
+    <div class="pc-face pc-front"><div class="pc-frame"></div><div class="pc-idx tl">${ini}<span>✦</span></div><div class="pc-idx br">${ini}<span>✦</span></div>
+      <div class="pc-plate"><div class="pc-name">${esc(name)}</div><div class="pc-num">${c.best ? n0(c.best.points) : '0'}</div><div class="pc-cap">Best score</div>
+      <div class="pc-sd">${c.best ? `${modeName(c.best)} · ${fmtDate(c.best.date)}` : 'Play a workout to set one'}</div></div></div>
+    <div class="pc-face pc-back"><div class="pc-frame"></div>
+      <div class="pc-hd"><b>${esc(name)}</b><span>PLAYING SINCE ${since.toUpperCase()}</span></div>
+      <h4>Latest baseline${b ? ` · ${full(b.date)}` : ''}</h4>
+      <table class="bl"><colgroup><col style="width:15%"><col style="width:14%"><col style="width:20%"><col style="width:31%"><col style="width:20%"></colgroup>
+        <tr><th>PUSH</th><th>SIT</th><th>BRIDGE</th><th>CURL</th><th>SQUAT</th></tr>
+        <tr>${b ? `<td>${b.push}</td><td>${b.sit}</td><td>${b.bridge}</td><td>${b.curl}@${b.lb}lbs</td><td>${b.squat}</td>` : '<td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>'}</tr></table>
+      <h4>Career stats</h4>
+      <div class="pc-car">${stat('Workouts', c.workouts)}${stat('Total pts', n0(c.points))}${stat('Best score', c.best ? n0(c.best.points) : 0)}${stat('Most cards', c.most)}
+        ${stat('Cards done', n0(c.cards))}${stat('Clean decks', c.clean)}${stat('Best run', c.run)}${stat('Fav mode', c.fav)}</div>
+      <h4>Last three months</h4>
+      <table><tr><th>MONTH</th><th>WKTS</th><th>CARDS</th><th>PTS</th><th>BEST</th></tr>
+        ${c.months.map(m => `<tr><td>${m.name}</td><td>${m.w}</td><td>${m.c}</td><td>${n0(m.p)}</td><td>${m.best}</td></tr>`).join('')}
+        <tr class="tot"><td>Total</td><td>${tot.w}</td><td>${n0(tot.c)}</td><td>${n0(tot.p)}</td><td>${tot.best}</td></tr></table>
+    </div></div></button><p class="pc-hint">Tap the card to flip it</p>`;
+}
+
 function mydeck() {
   const h = db.history, b = currentBaseline();
-  const best = h.reduce((m, x) => Math.max(m, x.points), 0), most = h.reduce((m, x) => Math.max(m, x.cards), 0);
   $app.innerHTML = `
-    <header class="top">${backTo('menu', 'Menu')}<h1>MyDeck</h1><p class="muted">Your workouts and progress.</p></header>
+    <header class="top">${backTo('menu', 'Menu')}<h1>MyDeck</h1></header>
     ${signedIn ? '' : `<p class="banner">You're playing as a guest, so this goes away when you close the app.</p>`}
-    <section class="panel"><div class="stats"><div><b>${h.length}</b><small>workouts</small></div><div><b>${best}</b><small>best score</small></div><div><b>${most}</b><small>most cards</small></div></div></section>
+    ${playerCard()}
     <section class="panel"><h2>Recent workouts</h2>
       ${h.slice(0, 3).map(historyRow).join('') || '<p class="muted small">No workouts yet. Tap Flip on the menu to start one.</p>'}
       ${h.length > 3 ? '<button class="btn ghost" data-go="history">See all workouts</button>' : ''}</section>
@@ -554,6 +608,7 @@ async function dealToFlip(card) {
 }
 
 document.addEventListener('click', e => {
+  const pc = e.target.closest('#pcard'); if (pc) { pc.classList.toggle('flipped'); return; }
   const t = e.target.closest('[data-go]');
   if (!t || dealing) return;
   const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
