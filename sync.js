@@ -5,7 +5,7 @@ const SB_URL = 'https://bpobcolqbylzzksktktk.supabase.co';
 const SB_KEY = 'sb_publishable_cayWOjt6yKb7M8opwwYYtQ_weQIE1JA';
 
 window.Sync = (() => {
-  let lastEmail = '', showPw = false;
+  let lastEmail = '', open = '';
   let client = null, user = null, status = '', lastSig = null, timer = null, busy = false;
   try { client = supabase.createClient(SB_URL, SB_KEY); } catch (e) { return null; }
 
@@ -57,16 +57,20 @@ window.Sync = (() => {
     if (el) el.outerHTML = panel();
   }
 
-  // Account panel on the main menu, shown only while signed in (guests see a sign-in prompt from app.js).
+  // Account section on the Settings screen, shown only while signed in.
   function panel() {
     if (!user) return '';
     const hasPw = !!(user.user_metadata && user.user_metadata.has_password);
-    return `<section class="panel" id="sync-panel"><h2>Your account</h2>
-      <p class="small">Signed in as <b>${esc(user.email || '')}</b>${status ? ` · ${status}` : ''}</p>
-      ${hasPw ? '' : `<details${showPw ? ' open' : ''}><summary class="small">Set a password so you can sign in on your other devices</summary>
-        <form id="setpw-form"><input class="email" type="password" name="password" placeholder="New password (6+ characters)" autocomplete="new-password" minlength="6" required style="margin-top:8px">
-        <button class="btn" type="submit">Save password</button></form></details>`}
-      <button class="btn ghost" id="sync-out">Sign out</button></section>`;
+    return `<section class="panel" id="sync-panel"><h2>Account</h2>
+      <details class="set"${open === 'email' ? ' open' : ''}><summary><span>Email<small>${esc(user.email || '')}</small></span><i>›</i></summary>
+        <form id="email-form"><input class="email" type="email" name="email" placeholder="New email address" autocomplete="email" required>
+        <button class="btn" type="submit">Change email</button>
+        <p class="muted small">We'll email a confirmation link to the new address. Your email changes once you tap it.</p></form></details>
+      <details class="set"${open === 'pw' || !hasPw ? ' open' : ''}><summary><span>Password<small>${hasPw ? 'Change your password' : 'Set a password so you can sign in on your other devices'}</small></span><i>›</i></summary>
+        <form id="setpw-form"><input class="email" type="password" name="password" placeholder="New password (6+ characters)" autocomplete="new-password" minlength="6" required>
+        <button class="btn" type="submit">${hasPw ? 'Change password' : 'Save password'}</button></form></details>
+      <div class="set"><span>Sync<small>${status || 'Your workouts are backed up to your account.'}</small></span></div>
+      <button class="btn" id="sync-out">Sign out</button></section>`;
   }
 
   async function signIn(email, password) {
@@ -91,10 +95,19 @@ window.Sync = (() => {
     if (e.target.id !== 'setpw-form') return;
     e.preventDefault();
     const password = String(new FormData(e.target).get('password'));
-    status = 'Saving password…'; showPw = true; refresh();
+    status = 'Saving password…'; open = 'pw'; refresh();
     const { error } = await client.auth.updateUser({ password, data: { has_password: true } });
     status = error ? `Couldn't save password: ${esc(error.message)}` : 'Password saved. Use it to sign in on your other devices.';
-    showPw = !!error; refresh();
+    open = error ? 'pw' : ''; refresh();
+  });
+  document.addEventListener('submit', async e => {
+    if (e.target.id !== 'email-form') return;
+    e.preventDefault();
+    const email = String(new FormData(e.target).get('email')).trim();
+    status = 'Sending confirmation…'; open = 'email'; refresh();
+    const { error } = await client.auth.updateUser({ email }, { emailRedirectTo: location.origin + location.pathname });
+    status = error ? `Couldn't change email: ${esc(error.message)}` : `Check ${esc(email)} for a confirmation link to finish the change.`;
+    open = error ? 'email' : ''; refresh();
   });
   document.addEventListener('click', async e => {
     if (e.target.id !== 'sync-out') return;
