@@ -198,6 +198,7 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .mini.fly { position: fixed; z-index: 60; margin: 0; background: var(--panel); border-radius: 10px; box-shadow: 0 6px 14px rgba(0,0,0,.4); display: flex;
   justify-content: flex-start; align-items: flex-start; line-height: 1; font-family: Arial, sans-serif; box-sizing: border-box; pointer-events: none; }
 .hcard.flyhand { position: fixed; z-index: 20; margin: 0; pointer-events: none; transform-origin: 0 0; }
+.tilebox { position: fixed; z-index: 20; background: var(--panel); border-radius: 18px; box-shadow: 0 6px 18px rgba(0,0,0,.28); pointer-events: none; }
 .flyer { position: fixed; z-index: 5; border-radius: 7%; background: center / 100% 100% no-repeat; box-shadow: 0 10px 24px rgba(0,0,0,.45); transform-origin: 0 0; pointer-events: none; }
 
 /* ---------- MyDeck player card (Art Deco front, sports-card stats back) ---------- */
