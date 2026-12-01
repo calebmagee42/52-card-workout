@@ -156,3 +156,36 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .linkbtn { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--gold-dark); cursor: pointer; text-decoration: underline; }
 .status { font-size: 14px; margin: 12px 0 0; }
 .center-back { display: block; margin: 8px auto; color: var(--on-felt-muted); }
+
+/* ---------- Main menu (Flip / MyDeck / Settings) ---------- */
+.menuhead { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 24px 0 4px; }
+.menuhead h1 { margin: 10px 0 2px; color: var(--on-felt); }
+.menutag { font-size: 12px; letter-spacing: 3px; padding-left: 3px; text-transform: uppercase; color: var(--gold); }
+.flipcard { position: relative; display: block; width: min(62%, 260px); aspect-ratio: 600 / 840; margin: 22px auto 0; padding: 0; border: 0;
+  border-radius: 7%; background: center / 100% 100% no-repeat; box-shadow: 0 14px 30px rgba(0,0,0,.45); cursor: pointer; }
+.flipcard span { position: absolute; left: 50%; bottom: -22px; transform: translateX(-50%); background: var(--gold); color: var(--ink);
+  font: 700 22px Georgia, serif; padding: 10px 34px; border-radius: 999px; box-shadow: 0 3px 0 var(--gold-dark), 0 6px 14px rgba(0,0,0,.3); }
+.flipcard:active { transform: scale(.98); }
+.flipcard:focus-visible, .tile:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
+.menupair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 46px; }
+.tile { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; border: 0; border-radius: 20px; padding: 18px;
+  font: inherit; cursor: pointer; background: var(--panel); color: var(--ink); box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+.tile b { font: 700 22px/1.1 Georgia, serif; margin-top: 4px; }
+.tile small { color: var(--muted); font-size: 14px; }
+.tile:active { transform: scale(.98); }
+.soon { opacity: .6; }
+.soon small, .soon p { font-style: italic; }
+.mode.soon { cursor: default; border: 2px dashed var(--line); }
+.mode .soonback { flex: none; width: 64px; aspect-ratio: 600 / 840; border: 2px dashed #b9ad92; border-radius: 6px; display: grid; place-items: center; color: #b9ad92; font-size: 28px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+.stats b { display: block; font: 700 28px Georgia, serif; font-variant-numeric: tabular-nums; }
+.stats small { color: var(--muted); font-size: 13px; }
+.set { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.set summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; }
+.set summary::-webkit-details-marker { display: none; }
+.set span small { display: block; color: var(--muted); font-size: 13px; }
+.set i { font-style: normal; color: var(--gold-dark); font-size: 22px; transition: transform .2s; }
+.set[open] i { transform: rotate(90deg); }
+.set form { margin-top: 10px; }
+.set form .btn { margin-top: 8px; }
+#sync-panel > .btn { margin-top: 14px; }

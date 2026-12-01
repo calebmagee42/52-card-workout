@@ -51,6 +51,7 @@ function cardInfo(id, mode) {
 }
 // Card back shown on the shuffle screen, one per game mode.
 const CARD_BACKS = { deck: 'cards/back-deck.svg', classic: 'cards/back-classic.svg' };
+const MENU_BACK = 'cards/back-menu.svg';   // the Flip card on the main menu
 const cardImage = (id, mode) => (mode === 'classic' && id[0] !== 'W' ? `cards/classic/${id}.webp` : `cards/${id}.webp`);
 
 // Returns {main, sub} text for a card, with reps doubled when asked.
@@ -211,7 +212,7 @@ const suitDots = () => Object.values(SUITS).map(s => `<span style="color:${s.col
 // ---------- screens ----------
 function render() {
   const view = render.view || (db.game ? 'play' : 'menu');
-  ({ menu, home, classic, baseline, setup, play, results, history, signin, signup })[view]();
+  ({ menu, flip, mydeck, settings, home, classic, baseline, setup, play, results, history, signin, signup })[view]();
   window.scrollTo(0, 0);
 }
 function go(view) { render.view = view; render(); }
@@ -219,20 +220,54 @@ function go(view) { render.view = view; render(); }
 const modeName = h => MODES[h.mode || 'deck'].name;
 const historyRow = h => `<div class="row"><span>${fmtDate(h.date)}<br><small class="muted">${modeName(h)}</small></span><span>${h.cards} / 52 cards</span><b>${h.points} pts</b></div>`;
 
+const ICON_DECK = '<svg viewBox="0 0 52 52" width="44" height="44" aria-hidden="true"><rect x="10" y="16" width="32" height="26" rx="4" fill="none" stroke="#8e6f27" stroke-width="2.5"/><path d="M13 12h26M16 8h20" stroke="#8e6f27" stroke-width="2.5" stroke-linecap="round"/><path d="M18 33l5-6 4 4 7-9" fill="none" stroke="#2E8B57" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICON_GEAR = '<svg viewBox="0 0 52 52" width="44" height="44" aria-hidden="true"><g fill="none" stroke="#8e6f27" stroke-width="2.5" stroke-linecap="round"><circle cx="26" cy="26" r="7"/><path d="M26 8v6M26 38v6M8 26h6M38 26h6M13.3 13.3l4.3 4.3M34.4 34.4l4.3 4.3M13.3 38.7l4.3-4.3M34.4 17.6l4.3-4.3"/><circle cx="26" cy="26" r="13"/></g></svg>';
+const backTo = (view, label) => `<button class="back" data-go="${view}">‹ ${label}</button>`;
+
+// Main menu: Flip (pick a game mode), MyDeck (history and baselines), Settings (account).
 function menu() {
   $app.innerHTML = `
-    <header class="top"><div class="suits">${suitDots()}</div><h1>The Deck</h1><p class="muted">52 cards. Flip, do the card, move on.</p></header>
-    <h2 class="label">Choose a mode</h2>
+    <header class="menuhead"><div class="suits">${suitDots()}</div><h1>The Deck</h1><div class="menutag">It's stacked against you</div></header>
+    <button class="flipcard" data-go="flip" aria-label="Flip: choose a game mode" style="background-image:url(${MENU_BACK})"><span>Flip</span></button>
+    <div class="menupair">
+      <button class="tile" data-go="mydeck">${ICON_DECK}<b>MyDeck</b><small>History and baselines</small></button>
+      <button class="tile" data-go="settings">${ICON_GEAR}<b>Settings</b><small>${signedIn ? 'Email, password and more' : 'Sign in to save your workouts'}</small></button>
+    </div>`;
+}
+
+function flip() {
+  $app.innerHTML = `
+    <header class="top">${backTo('menu', 'Menu')}<h1>Flip</h1><p class="muted">Choose a game mode.</p></header>
+    <h2 class="label">Game modes</h2>
     ${Object.entries(MODES).map(([k, m]) => `<button class="mode" data-go="${k === 'deck' ? 'home' : 'classic'}">
       <img src="${CARD_BACKS[k]}" alt="">
       <span><b>${m.name}</b><small>${m.blurb}</small></span><i>›</i></button>`).join('')}
-    ${db.history.length ? `<section class="panel"><h2>Recent workouts</h2>
-        ${db.history.slice(0, 3).map(historyRow).join('')}
-        <button class="btn ghost" data-go="history">See all</button></section>` : ''}
-    ${signedIn ? (window.Sync ? Sync.panel() : '') : `<section class="panel"><h2>Playing as a guest</h2>
+    <div class="mode soon"><span class="soonback">+</span><span><b>More modes</b><small>Coming later</small></span></div>`;
+}
+
+function mydeck() {
+  const h = db.history, b = currentBaseline();
+  const best = h.reduce((m, x) => Math.max(m, x.points), 0), most = h.reduce((m, x) => Math.max(m, x.cards), 0);
+  $app.innerHTML = `
+    <header class="top">${backTo('menu', 'Menu')}<h1>MyDeck</h1><p class="muted">Your workouts and progress.</p></header>
+    ${signedIn ? '' : `<p class="banner">You're playing as a guest, so this goes away when you close the app.</p>`}
+    <section class="panel"><div class="stats"><div><b>${h.length}</b><small>workouts</small></div><div><b>${best}</b><small>best score</small></div><div><b>${most}</b><small>most cards</small></div></div></section>
+    <section class="panel"><h2>Recent workouts</h2>
+      ${h.slice(0, 3).map(historyRow).join('') || '<p class="muted small">No workouts yet. Tap Flip on the menu to start one.</p>'}
+      ${h.length > 3 ? '<button class="btn ghost" data-go="history">See all workouts</button>' : ''}</section>
+    <section class="panel"><h2>Baseline</h2>
+      ${b ? `<div class="row"><span>Latest (${fmtDate(b.date)})</span><span class="small">${b.push} · ${b.sit} · ${b.bridge} · ${b.curl}@${b.lb} · ${b.squat}</span></div>
+        <button class="btn ghost" data-go="history">Baseline history</button>` : '<p class="muted small">No baseline yet. You take it the first time you play The Deck.</p>'}</section>
+    <section class="panel soon"><h2>Customize your deck</h2><p class="muted small">Coming later</p></section>`;
+}
+
+function settings() {
+  $app.innerHTML = `
+    <header class="top">${backTo('menu', 'Menu')}<h1>Settings</h1><p class="muted">Your account and app options.</p></header>
+    ${signedIn && window.Sync ? Sync.panel() : `<section class="panel"><h2>Playing as a guest</h2>
         <p class="muted small">Nothing is saved while you're a guest. Sign in or create an account to keep your workouts and baselines.</p>
         <button class="btn primary" id="guest-signin">Sign in or sign up</button></section>`}
-  `;
+    <section class="panel soon"><h2>More settings</h2><p class="muted small">Coming later</p></section>`;
 }
 
 // ---------- login splash, sign in and sign up ----------
@@ -295,7 +330,7 @@ document.addEventListener('submit', e => {
 function classic() {
   const last = db.classicLb || (currentBaseline() || {}).lb || '';
   $app.innerHTML = `
-    <header class="top"><button class="back" data-go="menu">‹ Menu</button><h1>The Classic</h1>
+    <header class="top"><button class="back" data-go="flip">‹ Flip</button><h1>The Classic</h1>
       <p class="muted">${MODES.classic.blurb}</p></header>
     <section class="panel">
       <ul class="baselines">
@@ -321,7 +356,7 @@ function home() {
   const b = currentBaseline();
   const due = b && daysSince(b.date) >= 7;
   $app.innerHTML = `
-    <header class="top"><button class="back" data-go="menu">‹ Menu</button><h1>The Deck</h1><p class="muted">${MODES.deck.blurb}</p></header>
+    <header class="top"><button class="back" data-go="flip">‹ Flip</button><h1>The Deck</h1><p class="muted">${MODES.deck.blurb}</p></header>
     ${!b ? `<section class="panel"><h2>Start with your baseline test</h2>
         <p>Do one max set with good form of each benchmark move. Every card's reps come from these numbers.</p>
         <button class="btn primary" data-go="baseline">Take baseline test</button></section>`
@@ -434,7 +469,7 @@ function results() {
 
 function history() {
   $app.innerHTML = `
-    <header class="top"><button class="back" data-go="menu">‹ Menu</button><h1>Workout history</h1></header>
+    <header class="top"><button class="back" data-go="mydeck">‹ MyDeck</button><h1>Workout history</h1></header>
     <section class="panel">${db.history.map(historyRow).join('') || '<p class="muted">No workouts yet.</p>'}</section>
     <section class="panel"><h2>Baseline history</h2>${db.baselines.slice().reverse().map(b => `<div class="row"><span>${fmtDate(b.date)}</span><span class="small">${b.push} · ${b.sit} · ${b.bridge} · ${b.curl}@${b.lb} · ${b.squat}</span></div>`).join('')}
     <p class="muted small">Push-ups · sit-ups · bridges · curls@lb · squats</p></section>`;
