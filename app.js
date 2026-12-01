@@ -583,6 +583,72 @@ async function gearClose() {
   $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
   dealing = false;
 }
+// ---------- MyDeck hand <-> its page ("Flip & Spread"): the hand lifts, turns over and spreads into the cards played.
+// Back, the cards fan back in, turn face down, the hand turns back over and returns to its spot. ----------
+function handFlyer(card, r) { const c = card.cloneNode(true); c.classList.add('flyhand');
+  Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', transformOrigin: '50% 50%', visibility: 'visible' });
+  document.body.appendChild(c); return c; }
+const MYDECK_PARTS = '.top,.banner,.pcard,.pc-hint,.sect,.hand,.onfelt,.panel,.tilepair';
+// Where the fan's cards stack up when gathered (the unrotated card spot), and the move from a hand card to there.
+const fanPile = f => { const r = f.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.bottom - 44, w: 62 }; };
+const toPile = (r, p) => `translate(${p.x - (r.left + r.width / 2)}px,${p.y - (r.top + r.height / 2)}px) scale(${p.w / r.width})`;
+async function handOpen(card) {
+  if (dealing) return; dealing = true;
+  const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
+  const IN = 'cubic-bezier(.5,0,.8,.4)';
+  let fl;
+  try {
+    render.handDate = card.dataset.date;
+    const r = card.getBoundingClientRect(); fl = handFlyer(card, r); card.style.visibility = 'hidden';
+    $app.querySelectorAll(MYDECK_PARTS).forEach(e => anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 240 }));
+    await anim(fl, [{ transform: 'none' }, { transform: 'translateY(-14px) scale(1.06)' }], { duration: 180 });
+    go('hand');
+    const parts = [...$app.querySelectorAll('.top,.hp-tiles,.panel')], f = $app.querySelector('.hp-fan');
+    parts.forEach(e => e.style.opacity = 0);
+    if (f) {
+      const cs = [...f.children], tf = cs.map(c => c.style.transform); f.style.visibility = 'hidden';
+      await anim(fl, [{ transform: 'translateY(-14px) scale(1.06)' }, { transform: `${toPile(r, fanPile(f))} rotateY(90deg)` }], { duration: 320, easing: IN });
+      fl.remove(); f.style.visibility = '';
+      anim(parts[0], [{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 300 });
+      await Promise.all(cs.map((c, i) => anim(c, [{ transform: 'rotateY(-90deg)' }, { transform: 'rotate(0deg)', offset: .35 }, { transform: tf[i] }], { duration: 620, easing: 'cubic-bezier(.3,.8,.3,1)' })));
+    } else fl.remove();
+    await Promise.all(parts.slice(f ? 1 : 0).map((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: i * 80 })));
+  } catch (e) { if (render.view !== 'hand') go('hand'); }
+  if (fl) fl.remove();
+  $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
+  centerFan(); dealing = false;
+}
+async function handClose() {
+  if (dealing) return; dealing = true;
+  const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
+  let fl;
+  try {
+    window.scrollTo(0, 0);
+    const f = $app.querySelector('.hp-fan'), parts = [...$app.querySelectorAll('.top,.hp-tiles,.panel')];
+    parts.forEach(e => anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 220 }));
+    let pile = null;
+    if (f) {
+      const cs = [...f.children], tf = cs.map(c => c.style.transform);
+      await Promise.all(cs.map((c, i) => anim(c, [{ transform: tf[i] }, { transform: 'rotate(0deg)' }], { duration: 340, easing: 'cubic-bezier(.5,0,.3,1)' })));   // fan back in
+      await Promise.all(cs.map(c => anim(c, [{ transform: 'rotate(0deg) rotateY(0deg)' }, { transform: 'rotate(0deg) rotateY(90deg)' }], { duration: 170, easing: 'cubic-bezier(.5,0,.8,.4)' })));   // turn face down
+      pile = fanPile(f);
+    }
+    const date = render.handDate; go('mydeck');
+    const card = $app.querySelector(`.hcard[data-date="${CSS.escape(date || '')}"]`), dp = [...$app.querySelectorAll(MYDECK_PARTS)];
+    if (card && pile) {
+      const r = card.getBoundingClientRect(); dp.forEach(e => e.style.opacity = 0); card.style.visibility = 'hidden';
+      const hand = $app.querySelector('.hand'); hand.style.opacity = '';
+      [...hand.children].forEach(c => { if (c !== card) anim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 200 }); });
+      dp.forEach(e => { if (e !== hand) anim(e, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 200 }); });
+      fl = handFlyer(card, r); const from = toPile(r, pile);
+      await anim(fl, [{ transform: `${from} rotateY(90deg)` }, { transform: `${from} rotateY(0deg)` }], { duration: 180, easing: 'cubic-bezier(0,0,.4,1)' });   // the hand turns back over
+      await anim(fl, [{ transform: from }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.3,.7,.2,1)' });   // and goes home
+    } else await Promise.all(dp.map(e => anim(e, [{ opacity: 0 }, { opacity: 1 }], { duration: 280 })));
+  } catch (e) { if (render.view !== 'mydeck') go('mydeck'); }
+  if (fl) fl.remove();
+  $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
+  dealing = false;
+}
 // ---------- Back to the menu: the mode screen clears and the Flip card drops back in with a spin ----------
 async function dropToMenu(leaving) {
   if (dealing) return; dealing = true;
@@ -888,6 +954,8 @@ document.addEventListener('click', e => {
   else if (motion && render.view === 'mydeck' && t.dataset.go === 'menu') sweepToMenu();
   else if (motion && $app.querySelector('.menuhead') && t.dataset.go === 'settings') gearOpen();
   else if (motion && render.view === 'settings' && t.dataset.go === 'menu') gearClose();
+  else if (motion && render.view === 'mydeck' && t.dataset.go === 'hand') handOpen(t);
+  else if (motion && render.view === 'hand' && t.dataset.go === 'mydeck') handClose();
   else go(t.dataset.go);
 });
 
