@@ -224,7 +224,7 @@ const suitDots = () => Object.values(SUITS).map(s => `<span style="color:${s.col
 function render() {
   if (render.lock) { render.later = true; return; }   // a transition owns the screen; redraw when it's done
   const view = render.view || (db.game ? 'play' : 'menu');
-  ({ menu, flip, mydeck, settings, home, classic, baseline, setup, play, results, history })[view]();
+  ({ menu, flip, mydeck, settings, home, classic, baseline, setup, play, results, history, hand })[view]();
   window.scrollTo(0, 0);
 }
 function go(view) { render.view = view; render.confirmClear = false; render(); }
@@ -309,7 +309,7 @@ function playerCard() {
         <tr>${b ? `<td>${b.push}</td><td>${b.sit}</td><td>${b.bridge}</td><td>${b.curl}@${b.lb}lbs</td><td>${b.squat}</td>` : '<td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>'}</tr></table>
       <h4>Career stats</h4>
       <div class="pc-car">${stat('Workouts', c.workouts)}${stat('Total pts', n0(c.points))}${stat('Best score', c.best ? n0(c.best.points) : 0)}${stat('Most cards', c.most)}
-        ${stat('Cards done', n0(c.cards))}${stat('Clean decks', c.clean)}${stat('Best run', c.run)}${stat('Fav mode', c.fav)}</div>
+        ${stat('Cards done', n0(c.cards))}${stat('Clean decks', c.clean)}${stat('Best combo', c.run)}${stat('Fav mode', c.fav)}</div>
       <h4>Last three months</h4>
       <table><tr><th>MONTH</th><th>WKTS</th><th>CARDS</th><th>PTS</th><th>BEST</th></tr>
         ${c.months.map(m => `<tr><td>${m.name}</td><td>${m.w}</td><td>${m.c}</td><td>${n0(m.p)}</td><td>${m.best}</td></tr>`).join('')}
@@ -319,7 +319,7 @@ function playerCard() {
 
 function mydeck() {
   const h = db.history, bs = db.baselines, b = currentBaseline(), first = bs[0];
-  const hand = h.slice(0, 3).map(x => `<button class="hcard" data-go="history"><img src="${CARD_BACKS[x.mode || 'deck']}" alt="">
+  const hand = h.slice(0, 3).map(x => `<button class="hcard" data-go="hand" data-date="${esc(x.date)}"><img src="${CARD_BACKS[x.mode || 'deck']}" alt="">
       <span><b>${fmtDate(x.date)}</b><small>${modeName(x)}</small></span>
       <span class="hcard-p">${n0(x.points)}<small>POINTS</small></span><span class="hcard-c">${x.cards} / 52 cards</span></button>`).join('');
   const moves = [['Push', 'push'], ['Sit', 'sit'], ['Bridge', 'bridge'], ['Curl', 'curl'], ['Squat', 'squat']];
@@ -583,6 +583,72 @@ async function gearClose() {
   $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
   dealing = false;
 }
+// ---------- MyDeck hand <-> its page ("Flip & Spread"): the hand lifts, turns over and spreads into the cards played.
+// Back, the cards fan back in, turn face down, the hand turns back over and returns to its spot. ----------
+function handFlyer(card, r) { const c = card.cloneNode(true); c.classList.add('flyhand');
+  Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', transformOrigin: '50% 50%', visibility: 'visible' });
+  document.body.appendChild(c); return c; }
+const MYDECK_PARTS = '.top,.banner,.pcard,.pc-hint,.sect,.hand,.onfelt,.panel,.tilepair';
+// Where the fan's cards stack up when gathered (the unrotated card spot), and the move from a hand card to there.
+const fanPile = f => { const r = f.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.bottom - 44, w: 62 }; };
+const toPile = (r, p) => `translate(${p.x - (r.left + r.width / 2)}px,${p.y - (r.top + r.height / 2)}px) scale(${p.w / r.width})`;
+async function handOpen(card) {
+  if (dealing) return; dealing = true;
+  const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
+  const IN = 'cubic-bezier(.5,0,.8,.4)';
+  let fl;
+  try {
+    render.handDate = card.dataset.date;
+    const r = card.getBoundingClientRect(); fl = handFlyer(card, r); card.style.visibility = 'hidden';
+    $app.querySelectorAll(MYDECK_PARTS).forEach(e => anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 240 }));
+    await anim(fl, [{ transform: 'none' }, { transform: 'translateY(-14px) scale(1.06)' }], { duration: 180 });
+    go('hand');
+    const parts = [...$app.querySelectorAll('.top,.hp-tiles,.panel')], f = $app.querySelector('.hp-fan');
+    parts.forEach(e => e.style.opacity = 0);
+    if (f) {
+      const cs = [...f.children], tf = cs.map(c => c.style.transform); f.style.visibility = 'hidden';
+      await anim(fl, [{ transform: 'translateY(-14px) scale(1.06)' }, { transform: `${toPile(r, fanPile(f))} rotateY(90deg)` }], { duration: 320, easing: IN });
+      fl.remove(); f.style.visibility = '';
+      anim(parts[0], [{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 300 });
+      await Promise.all(cs.map((c, i) => anim(c, [{ transform: 'rotateY(-90deg)' }, { transform: 'rotate(0deg)', offset: .35 }, { transform: tf[i] }], { duration: 620, easing: 'cubic-bezier(.3,.8,.3,1)' })));
+    } else fl.remove();
+    await Promise.all(parts.slice(f ? 1 : 0).map((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: i * 80 })));
+  } catch (e) { if (render.view !== 'hand') go('hand'); }
+  if (fl) fl.remove();
+  $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
+  centerFan(); dealing = false;
+}
+async function handClose() {
+  if (dealing) return; dealing = true;
+  const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
+  let fl;
+  try {
+    window.scrollTo(0, 0);
+    const f = $app.querySelector('.hp-fan'), parts = [...$app.querySelectorAll('.top,.hp-tiles,.panel')];
+    parts.forEach(e => anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 220 }));
+    let pile = null;
+    if (f) {
+      const cs = [...f.children], tf = cs.map(c => c.style.transform);
+      await Promise.all(cs.map((c, i) => anim(c, [{ transform: tf[i] }, { transform: 'rotate(0deg)' }], { duration: 340, easing: 'cubic-bezier(.5,0,.3,1)' })));   // fan back in
+      await Promise.all(cs.map(c => anim(c, [{ transform: 'rotate(0deg) rotateY(0deg)' }, { transform: 'rotate(0deg) rotateY(90deg)' }], { duration: 170, easing: 'cubic-bezier(.5,0,.8,.4)' })));   // turn face down
+      pile = fanPile(f);
+    }
+    const date = render.handDate; go('mydeck');
+    const card = $app.querySelector(`.hcard[data-date="${CSS.escape(date || '')}"]`), dp = [...$app.querySelectorAll(MYDECK_PARTS)];
+    if (card && pile) {
+      const r = card.getBoundingClientRect(); dp.forEach(e => e.style.opacity = 0); card.style.visibility = 'hidden';
+      const hand = $app.querySelector('.hand'); hand.style.opacity = '';
+      [...hand.children].forEach(c => { if (c !== card) anim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 200 }); });
+      dp.forEach(e => { if (e !== hand) anim(e, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 200 }); });
+      fl = handFlyer(card, r); const from = toPile(r, pile);
+      await anim(fl, [{ transform: `${from} rotateY(90deg)` }, { transform: `${from} rotateY(0deg)` }], { duration: 180, easing: 'cubic-bezier(0,0,.4,1)' });   // the hand turns back over
+      await anim(fl, [{ transform: from }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.3,.7,.2,1)' });   // and goes home
+    } else await Promise.all(dp.map(e => anim(e, [{ opacity: 0 }, { opacity: 1 }], { duration: 280 })));
+  } catch (e) { if (render.view !== 'mydeck') go('mydeck'); }
+  if (fl) fl.remove();
+  $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
+  dealing = false;
+}
 // ---------- Back to the menu: the mode screen clears and the Flip card drops back in with a spin ----------
 async function dropToMenu(leaving) {
   if (dealing) return; dealing = true;
@@ -779,6 +845,45 @@ function results() {
   render.view = null;
 }
 
+// ---------- One workout's page ("Laid-out Hand"): the cards you played fanned out, stat tiles, then play by play ----------
+const SUIT_LOOK = id => id[0] === 'W' ? { sym: '★', col: 'var(--gold-dark)' } : { sym: SUITS[id[0]].symbol, col: SUITS[id[0]].color };
+function hand() {
+  const h = db.history.find(x => x.date === render.handDate);
+  if (!h) return go('mydeck');
+  const d = new Date(h.date), mode = h.mode || 'deck';
+  const log = h.log || [], played = log.filter(l => !l.bonus && !/^Skipped/.test(l.note) && l.note !== 'Repeat set skipped');
+  const n = played.length, step = n > 1 ? Math.min(6.5, 110 / (n - 1)) : 0;
+  const fan = played.map((l, i) => { const c = cardInfo(l.id, mode), k = SUIT_LOOK(l.id), num = c.wild ? 'W' : c.n;
+    return `<div class="hp-c" style="transform:rotate(${((i - (n - 1) / 2) * step).toFixed(2)}deg)"><i style="color:${k.col}">${num}<br>${k.sym}</i><em style="color:${k.col}">${k.sym}</em></div>`; }).join('');
+  // Play by play: one row per card. A bonus or penalty is shown under the card that earned it, not as a row of its own.
+  const sign = v => `${v > 0 ? '+' : ''}${v}`, items = [], extras = [];
+  log.forEach(l => {
+    if (l.id === 'CLEAN') return extras.push(l);
+    if (/^Skip chain/.test(l.note)) return items.push({ id: l.id, pts: 0, note: 'Skipped, moved to bottom', adds: [l] });
+    if (l.bonus) { const last = items[items.length - 1]; return last ? last.adds.push(l) : extras.push(l); }
+    items.push(Object.assign({ adds: [] }, l));
+  });
+  const addLine = a => `<div class="hp-add${a.pts < 0 ? ' neg' : ''}"><span>✦ ${esc(a.note)}</span><b>${sign(a.pts)}</b></div>`;
+  const rows = items.map(l => { const c = cardInfo(l.id, mode), k = SUIT_LOOK(l.id);
+    return `<div class="row hp-row"><div class="hp-main"><span><i style="color:${k.col}">${k.sym}</i> ${esc(c.name)}${l.note ? ` <small class="muted">· ${esc(l.note)}</small>` : ''}</span><b>${sign(l.pts)}</b></div>${l.adds.map(addLine).join('')}</div>`; }).join('')
+    + extras.map(a => `<div class="row hp-row">${addLine(a)}</div>`).join('');
+  $app.innerHTML = `
+    <header class="top">${backTo('mydeck', 'MyDeck')}<div class="orn"><i></i><b>✦</b><h1>${MON[d.getMonth()]} ${d.getDate()}</h1><b>✦</b><i></i></div>
+      <p class="hp-sub">${modeName(h)} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p></header>
+    ${n ? `<div class="hp-fan">${fan}</div>` : ''}
+    <div class="hp-tiles"><div><b>${n0(h.points)}</b><small>Points</small></div><div><b>${h.cards}</b><small>Cards</small></div><div><b>${h.skips || 0}</b><small>Skips</small></div><div><b>${bestRunOf(h)}</b><small>Best combo</small></div></div>
+    <section class="panel"><h2>Play by play</h2>${rows || '<p class="muted small">Card-by-card detail is only kept for your 50 most recent workouts.</p>'}</section>`;
+  requestAnimationFrame(centerFan);
+}
+// Centre the fanned hand in the open space between the title and the stat tiles.
+function centerFan() {
+  const f = $app.querySelector('.hp-fan'), a = $app.querySelector('.hp-sub'), b = $app.querySelector('.hp-tiles');
+  if (!f || !a || !b) return;
+  f.style.transform = ''; const cs = [...f.children].map(c => c.getBoundingClientRect());
+  const top = Math.min(...cs.map(r => r.top)), bot = Math.max(...cs.map(r => r.bottom));
+  f.style.transform = `translateY(${(a.getBoundingClientRect().bottom + b.getBoundingClientRect().top) / 2 - (top + bot) / 2}px)`;
+}
+
 function history() {
   $app.innerHTML = `
     <header class="top"><button class="back" data-go="mydeck">‹ MyDeck</button><h1>Workout history</h1></header>
@@ -841,6 +946,7 @@ document.addEventListener('click', e => {
   }
   const t = e.target.closest('[data-go]');
   if (!t || dealing) return;
+  if (t.dataset.go === 'hand') render.handDate = t.dataset.date;
   const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (motion && t.classList.contains('flipcard')) dealToFlip(t);
   else if (motion && render.view === 'flip' && t.dataset.go === 'menu') dropToMenu();
@@ -848,6 +954,8 @@ document.addEventListener('click', e => {
   else if (motion && render.view === 'mydeck' && t.dataset.go === 'menu') sweepToMenu();
   else if (motion && $app.querySelector('.menuhead') && t.dataset.go === 'settings') gearOpen();
   else if (motion && render.view === 'settings' && t.dataset.go === 'menu') gearClose();
+  else if (motion && render.view === 'mydeck' && t.dataset.go === 'hand') handOpen(t);
+  else if (motion && render.view === 'hand' && t.dataset.go === 'mydeck') handClose();
   else go(t.dataset.go);
 });
 

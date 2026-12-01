@@ -273,3 +273,21 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .orn b { color: var(--gold); font-size: 14px; }
 .orn h1 { margin: 0; color: var(--on-felt); }
 .orn-suits { text-align: center; font-size: 10px; letter-spacing: 9px; padding-left: 9px; margin-top: 4px; opacity: .75; }
+
+/* One workout's page: the hand fanned out, stat tiles, play by play */
+.hp-sub { text-align: center; color: var(--on-felt-muted); margin: 2px 0 0; font-size: 14px; }
+.hp-fan { position: relative; height: 150px; margin: 92px 0 28px; }
+.hp-c { position: absolute; left: 50%; bottom: 0; width: 62px; height: 88px; margin-left: -31px; background: var(--panel); border-radius: 7px;
+  box-shadow: 0 3px 8px rgba(0,0,0,.4); transform-origin: 50% 260%; padding: 5px 6px; }
+.hp-c i { display: block; font: 700 13px/1.05 Georgia, serif; font-style: normal; }
+.hp-c em { position: absolute; left: 0; right: 0; bottom: 16px; text-align: center; font-style: normal; font-size: 26px; }
+.hp-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+.hp-tiles div { background: var(--panel); border-radius: 14px; padding: 10px 2px; text-align: center; min-width: 0; }
+.hp-tiles b { display: block; font: 700 24px Georgia, serif; font-variant-numeric: tabular-nums; }
+.hp-tiles small { font-size: 10px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+.panel .row i { font-style: normal; }
+.hp-row { display: block; }
+.hp-main { display: flex; justify-content: space-between; gap: 10px; }
+.hp-add { display: flex; justify-content: space-between; gap: 10px; margin: 4px 0 0 22px; padding: 3px 8px; border-radius: 8px; background: #f6ecd0;
+  color: var(--gold-dark); font-size: 13px; font-weight: 600; }
+.hp-add.neg { background: #f6dcd6; color: #9b3a28; }
