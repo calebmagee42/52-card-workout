@@ -302,6 +302,34 @@ function signup() {
     </form>${authBack()}`;
 }
 function setAuthStatus(msg) { authStatus = msg; if (['signin', 'signup'].includes(render.view)) render(); }
+// ---------- Back to the menu: the mode screen clears and the Flip card drops back in with a spin ----------
+async function dropToMenu() {
+  if (dealing) return; dealing = true;
+  const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
+  const P = (base, rect, dy = 0) => `translate(${rect.left - base.left}px,${rect.top - base.top + dy}px) scale(${rect.width / base.width},${rect.height / base.height})`;
+  let deco;
+  try {
+    const rs = [...$app.querySelectorAll('.top,.label,.mode')];
+    await Promise.all(rs.map((e, i) => anim(e, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(24px)' }], { duration: 260, delay: i * 40 })));
+    go('menu');
+    const card = $app.querySelector('.flipcard'), r = card.getBoundingClientRect(), parts = [...$app.querySelectorAll('.menuhead,.menupair')];
+    card.style.visibility = 'hidden'; parts.forEach(e => e.style.opacity = 0);
+    deco = document.createElement('div'); deco.className = 'flyer';
+    Object.assign(deco.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', backgroundImage: `url(${MENU_BACK})` });
+    document.body.appendChild(deco);
+    const above = { left: r.left + r.width * .2, top: -r.height * 1.3, width: r.width, height: r.height };
+    const c = `translate(${r.width / 2}px,${r.height / 2}px)`, uc = `translate(${-r.width / 2}px,${-r.height / 2}px)`;
+    await Promise.all([
+      anim(deco, [{ transform: P(r, above) }, { transform: P(r, r, 10), offset: .75 }, { transform: P(r, r, -4), offset: .88 }, { transform: P(r, r) }], { duration: 620, easing: 'cubic-bezier(.3,.6,.4,1)' }),
+      deco.animate([{ transform: `${c} rotate(-160deg) ${uc}` }, { transform: `${c} rotate(0deg) ${uc}` }], { duration: 500, easing: 'cubic-bezier(.2,.7,.3,1)', composite: 'add', fill: 'both' }).finished]);
+    card.style.visibility = ''; deco.remove();
+    await Promise.all(parts.map((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: i * 90 })));
+  } catch (e) { if (render.view !== 'menu') go('menu'); }
+  if (deco) deco.remove();
+  $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
+  dealing = false;
+}
+
 document.addEventListener('click', e => {
   const id = e.target.closest('button') && e.target.closest('button').id;
   if (id === 'splash-in' || id === 'splash-up') { authStatus = ''; Splash.leave(); go(id === 'splash-in' ? 'signin' : 'signup'); }
@@ -522,7 +550,9 @@ async function dealToFlip(card) {
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-go]');
   if (!t || dealing) return;
-  if (t.classList.contains('flipcard') && !matchMedia('(prefers-reduced-motion: reduce)').matches) dealToFlip(t);
+  const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (motion && t.classList.contains('flipcard')) dealToFlip(t);
+  else if (motion && render.view === 'flip' && t.dataset.go === 'menu') dropToMenu();
   else go(t.dataset.go);
 });
 
