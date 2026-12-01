@@ -629,8 +629,8 @@ async function handClose() {
     let pile = null;
     if (f) {
       const cs = [...f.children], tf = cs.map(c => c.style.transform);
-      await Promise.all(cs.map((c, i) => anim(c, [{ transform: tf[i] }, { transform: 'rotate(0deg)' }], { duration: 340, easing: 'cubic-bezier(.5,0,.3,1)' })));   // fan back in
-      await Promise.all(cs.map(c => anim(c, [{ transform: 'rotate(0deg) rotateY(0deg)' }, { transform: 'rotate(0deg) rotateY(90deg)' }], { duration: 170, easing: 'cubic-bezier(.5,0,.8,.4)' })));   // turn face down
+      await Promise.all(cs.map((c, i) => anim(c, [{ transform: tf[i] }, { transform: 'rotate(0deg)' }], { duration: 440, easing: 'cubic-bezier(.5,0,.3,1)' })));   // fan back in
+      await Promise.all(cs.map(c => anim(c, [{ transform: 'rotate(0deg) rotateY(0deg)' }, { transform: 'rotate(0deg) rotateY(90deg)' }], { duration: 220, easing: 'cubic-bezier(.5,0,.8,.4)' })));   // turn face down
       pile = fanPile(f);
     }
     const date = render.handDate; go('mydeck');
@@ -638,11 +638,13 @@ async function handClose() {
     if (card && pile) {
       const r = card.getBoundingClientRect(); dp.forEach(e => e.style.opacity = 0); card.style.visibility = 'hidden';
       const hand = $app.querySelector('.hand'); hand.style.opacity = '';
-      [...hand.children].forEach(c => { if (c !== card) anim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 200 }); });
-      dp.forEach(e => { if (e !== hand) anim(e, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 200 }); });
+      // The rest of MyDeck rises back in, top to bottom, while the hand travels home (same pace as opening).
+      [...hand.children].forEach(c => { if (c !== card) anim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: 520 }); });
+      dp.filter(e => e !== hand).forEach((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 400, delay: 300 + i * 70 }));
       fl = handFlyer(card, r); const from = toPile(r, pile);
-      await anim(fl, [{ transform: `${from} rotateY(90deg)` }, { transform: `${from} rotateY(0deg)` }], { duration: 180, easing: 'cubic-bezier(0,0,.4,1)' });   // the hand turns back over
-      await anim(fl, [{ transform: from }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.3,.7,.2,1)' });   // and goes home
+      await anim(fl, [{ transform: `${from} rotateY(90deg)` }, { transform: `${from} rotateY(0deg)` }], { duration: 300, easing: 'cubic-bezier(0,0,.4,1)' });   // the hand turns back over
+      await anim(fl, [{ transform: from }, { transform: 'translateY(-14px) scale(1.06)' }], { duration: 640, easing: 'cubic-bezier(.3,.7,.2,1)' });   // goes home
+      await anim(fl, [{ transform: 'translateY(-14px) scale(1.06)' }, { transform: 'none' }], { duration: 200 });   // and settles into its slot
     } else await Promise.all(dp.map(e => anim(e, [{ opacity: 0 }, { opacity: 1 }], { duration: 280 })));
   } catch (e) { if (render.view !== 'mydeck') go('mydeck'); }
   if (fl) fl.remove();
