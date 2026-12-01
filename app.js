@@ -526,6 +526,60 @@ async function sweepToMenu() {
   $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
   dealing = false;
 }
+// ---------- Menu <-> Settings ("Gear Open"): the gear turns and the Settings tile opens up into the first panel.
+// Back, the panel folds down into the tile and the gear turns back. ----------
+function tileBox(r) { const d = document.createElement('div'); d.className = 'tilebox';
+  Object.assign(d.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); document.body.appendChild(d); return d; }
+const boxAt = r => ({ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+async function gearOpen() {
+  if (dealing) return; dealing = true;
+  const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  let b;
+  try {
+    const tile = $app.querySelector('[data-go=settings]'), tr = tile.getBoundingClientRect(), gear = tile.querySelector('svg');
+    if (gear) anim(gear, [{ transform: 'rotate(0)' }, { transform: 'rotate(120deg)' }], { duration: 420 });
+    $app.querySelectorAll('.menuhead,.flipcard').forEach(e => anim(e, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 260 }));
+    [...tile.parentNode.children].forEach(c => { if (c !== tile) anim(c, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 }); });
+    await wait(300);
+    b = tileBox(tr); go('settings');
+    const parts = [...$app.querySelectorAll('.top,.panel')], first = $app.querySelector('.panel'), fr = first.getBoundingClientRect();
+    parts.forEach(e => e.style.opacity = 0);
+    await anim(b, [boxAt(tr), boxAt(fr)], { duration: 480, easing: 'cubic-bezier(.3,.7,.2,1)' });
+    first.style.opacity = ''; b.remove();
+    [...first.children].forEach((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: i * 35 }));
+    await Promise.all(parts.filter(e => e !== first).map((e, i) =>
+      anim(e, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 80 })));
+  } catch (e) { if (render.view !== 'settings') go('settings'); }
+  if (b) b.remove();
+  $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
+  dealing = false;
+}
+async function gearClose() {
+  if (dealing) return; dealing = true;
+  const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
+  let b;
+  try {
+    window.scrollTo(0, 0);
+    const first = $app.querySelector('.panel'), fr = first.getBoundingClientRect();
+    $app.querySelectorAll('.top,.panel').forEach(e => { if (e !== first) anim(e, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 220 }); });
+    await Promise.all([...first.children].map(e => anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 180 })));
+    b = tileBox(fr); first.style.opacity = 0;
+    go('menu');
+    const tile = $app.querySelector('[data-go=settings]'), tr = tile.getBoundingClientRect(), pair = $app.querySelector('.menupair');
+    const others = [...$app.querySelectorAll('.menuhead,.flipcard')];
+    others.forEach(e => e.style.opacity = 0); pair.style.opacity = 0;
+    await anim(b, [boxAt(fr), boxAt(tr)], { duration: 440, easing: 'cubic-bezier(.4,0,.2,1)' });
+    pair.style.opacity = ''; b.remove();
+    [...pair.children].forEach(c => { if (c !== tile) anim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 260 }); });
+    [...tile.children].forEach(c => { if (c.tagName.toLowerCase() !== 'svg') anim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 220 }); });
+    const gear = tile.querySelector('svg'); if (gear) anim(gear, [{ transform: 'rotate(120deg)' }, { transform: 'rotate(0)' }], { duration: 420 });
+    await Promise.all(others.map((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 80 })));
+  } catch (e) { if (render.view !== 'menu') go('menu'); }
+  if (b) b.remove();
+  $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
+  dealing = false;
+}
 // ---------- Back to the menu: the mode screen clears and the Flip card drops back in with a spin ----------
 async function dropToMenu(leaving) {
   if (dealing) return; dealing = true;
@@ -789,6 +843,8 @@ document.addEventListener('click', e => {
   else if (motion && render.view === 'flip' && t.dataset.go === 'menu') dropToMenu();
   else if (motion && $app.querySelector('.menuhead') && t.dataset.go === 'mydeck') dealToDeck();
   else if (motion && render.view === 'mydeck' && t.dataset.go === 'menu') sweepToMenu();
+  else if (motion && $app.querySelector('.menuhead') && t.dataset.go === 'settings') gearOpen();
+  else if (motion && render.view === 'settings' && t.dataset.go === 'menu') gearClose();
   else go(t.dataset.go);
 });
 
