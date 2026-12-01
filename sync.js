@@ -10,7 +10,7 @@ window.Sync = (() => {
   try { client = supabase.createClient(SB_URL, SB_KEY); } catch (e) { return null; }
 
   const errText = e => [e && e.code, e && (e.message || e.error_description || String(e))].filter(Boolean).join(' ');
-  const sig = () => JSON.stringify([db.baselines, db.history]);
+  const sig = () => JSON.stringify([db.baselines, db.history, db.clearedAt]);
   const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   function union(local, remote) {
     const map = new Map();
@@ -26,7 +26,10 @@ window.Sync = (() => {
       if (error) throw error;
       const remote = (data && data.data) || {};
       db.baselines = union(db.baselines, remote.baselines).sort(byDate);
-      db.history = union(db.history, remote.history).sort(byDate).reverse();
+      // A Clear history on any device wins: drop workouts from before the latest clear.
+      const cleared = [db.clearedAt, remote.clearedAt].filter(Boolean).sort().pop();
+      if (cleared) db.clearedAt = cleared;
+      db.history = union(db.history, remote.history).filter(x => !cleared || x.date > cleared).sort(byDate).reverse();
       try { localStorage.setItem(STORE, JSON.stringify(db)); } catch (e) {}
       busy = false;
       await push(true);
@@ -42,7 +45,7 @@ window.Sync = (() => {
     busy = true;
     try {
       const { error } = await client.from('user_data').upsert({
-        user_id: user.id, data: { baselines: db.baselines, history: db.history }, updated_at: new Date().toISOString(),
+        user_id: user.id, data: { baselines: db.baselines, history: db.history, clearedAt: db.clearedAt || null }, updated_at: new Date().toISOString(),
       });
       if (error) throw error;
       lastSig = s; status = 'Synced ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });

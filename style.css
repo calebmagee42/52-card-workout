@@ -228,3 +228,41 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .pc-back .bl th:first-child, .pc-back .bl td:first-child { text-align: left; }
 .pc-back .bl th:last-child, .pc-back .bl td:last-child { text-align: right; }
 .pc-hint { text-align: center; color: var(--on-felt-muted); font-size: 13px; margin: 0 0 14px; }
+
+/* ---------- MyDeck: recent hands, baseline progress, tiles ---------- */
+.sect { display: flex; justify-content: space-between; align-items: baseline; margin: 10px 2px 8px; }
+.sect h2 { margin: 0; font: 700 20px Georgia, serif; color: var(--on-felt); }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--gold); font: 600 14px/1 inherit; font-family: inherit; cursor: pointer; }
+.onfelt { color: var(--on-felt-muted); margin: 0 2px 12px; }
+.hand { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 12px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.hand::-webkit-scrollbar { display: none; }
+.hcard { flex: none; width: 112px; aspect-ratio: 600 / 840; border: 0; border-radius: 10px; background: var(--panel); color: var(--ink); box-shadow: 0 8px 18px rgba(0,0,0,.35);
+  padding: 10px; display: flex; flex-direction: column; justify-content: space-between; text-align: left; position: relative; overflow: hidden; font: inherit; cursor: pointer; scroll-snap-align: start; }
+.hcard b { display: block; font: 700 15px Georgia, serif; } .hcard small { display: block; font-size: 11px; color: var(--muted); }
+.hcard img { position: absolute; right: -14px; top: -14px; width: 46px; transform: rotate(14deg); border-radius: 4px; }
+.hcard-p { font: 700 32px/1 Georgia, serif; font-variant-numeric: tabular-nums; }
+.hcard-p small { font: 600 10px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; letter-spacing: 2px; color: var(--gold-dark); }
+.hcard-c { font-size: 11px; color: var(--muted); }
+.panel .sub { margin: -6px 0 8px; }
+.prog { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; text-align: center; }
+.prog div { background: #f3ecd9; border-radius: 12px; padding: 8px 2px; min-width: 0; }
+.prog small { display: block; font-size: 10px; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; }
+.prog b { display: block; font: 700 20px Georgia, serif; font-variant-numeric: tabular-nums; }
+.prog em { display: block; font-style: normal; font-size: 10px; color: var(--muted); margin-top: -2px; }
+.prog .up, .prog .dn, .prog .eq { font-size: 11px; font-weight: 700; } .prog .up { color: #2E8B57; } .prog .dn { color: #B5432F; } .prog .eq { color: var(--muted); }
+.due { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 12px; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--dd); color: var(--ink); font: 600 14px inherit; font-family: inherit; cursor: pointer; }
+.tilepair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+.tile2 { display: block; text-align: left; border: 0; font: inherit; color: var(--ink); background: var(--panel); border-radius: 18px; padding: 14px; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+.tile2 b { display: block; font: 700 18px Georgia, serif; } .tile2 small { color: var(--muted); font-size: 13px; }
+.tile2.danger { cursor: pointer; } .tile2.danger b { color: #9b3523; } .tile2:disabled { opacity: .6; cursor: default; }
+.tile2.soon { border: 2px dashed var(--line); }
+.confirm h2 { color: #9b3523; }
+.btn.danger { background: #9b3523; color: #fff; border-color: #9b3523; }
+
+/* MyDeck title: gold ornament with a faint suit row */
+.orn { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 6px; }
+.orn i { flex: 1; max-width: 90px; height: 1px; background: linear-gradient(90deg, transparent, var(--gold)); }
+.orn i:last-child { background: linear-gradient(270deg, transparent, var(--gold)); }
+.orn b { color: var(--gold); font-size: 14px; }
+.orn h1 { margin: 0; color: var(--on-felt); }
+.orn-suits { text-align: center; font-size: 10px; letter-spacing: 9px; padding-left: 9px; margin-top: 4px; opacity: .75; }
