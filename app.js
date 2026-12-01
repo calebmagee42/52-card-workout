@@ -224,7 +224,7 @@ const suitDots = () => Object.values(SUITS).map(s => `<span style="color:${s.col
 function render() {
   if (render.lock) { render.later = true; return; }   // a transition owns the screen; redraw when it's done
   const view = render.view || (db.game ? 'play' : 'menu');
-  ({ menu, flip, mydeck, settings, home, classic, baseline, setup, play, results, history })[view]();
+  ({ menu, flip, mydeck, settings, home, classic, baseline, setup, play, results, history, hand })[view]();
   window.scrollTo(0, 0);
 }
 function go(view) { render.view = view; render.confirmClear = false; render(); }
@@ -309,7 +309,7 @@ function playerCard() {
         <tr>${b ? `<td>${b.push}</td><td>${b.sit}</td><td>${b.bridge}</td><td>${b.curl}@${b.lb}lbs</td><td>${b.squat}</td>` : '<td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>'}</tr></table>
       <h4>Career stats</h4>
       <div class="pc-car">${stat('Workouts', c.workouts)}${stat('Total pts', n0(c.points))}${stat('Best score', c.best ? n0(c.best.points) : 0)}${stat('Most cards', c.most)}
-        ${stat('Cards done', n0(c.cards))}${stat('Clean decks', c.clean)}${stat('Best run', c.run)}${stat('Fav mode', c.fav)}</div>
+        ${stat('Cards done', n0(c.cards))}${stat('Clean decks', c.clean)}${stat('Best combo', c.run)}${stat('Fav mode', c.fav)}</div>
       <h4>Last three months</h4>
       <table><tr><th>MONTH</th><th>WKTS</th><th>CARDS</th><th>PTS</th><th>BEST</th></tr>
         ${c.months.map(m => `<tr><td>${m.name}</td><td>${m.w}</td><td>${m.c}</td><td>${n0(m.p)}</td><td>${m.best}</td></tr>`).join('')}
@@ -319,7 +319,7 @@ function playerCard() {
 
 function mydeck() {
   const h = db.history, bs = db.baselines, b = currentBaseline(), first = bs[0];
-  const hand = h.slice(0, 3).map(x => `<button class="hcard" data-go="history"><img src="${CARD_BACKS[x.mode || 'deck']}" alt="">
+  const hand = h.slice(0, 3).map(x => `<button class="hcard" data-go="hand" data-date="${esc(x.date)}"><img src="${CARD_BACKS[x.mode || 'deck']}" alt="">
       <span><b>${fmtDate(x.date)}</b><small>${modeName(x)}</small></span>
       <span class="hcard-p">${n0(x.points)}<small>POINTS</small></span><span class="hcard-c">${x.cards} / 52 cards</span></button>`).join('');
   const moves = [['Push', 'push'], ['Sit', 'sit'], ['Bridge', 'bridge'], ['Curl', 'curl'], ['Squat', 'squat']];
@@ -779,6 +779,36 @@ function results() {
   render.view = null;
 }
 
+// ---------- One workout's page ("Laid-out Hand"): the cards you played fanned out, stat tiles, then play by play ----------
+const SUIT_LOOK = id => id[0] === 'W' ? { sym: '★', col: 'var(--gold-dark)' } : { sym: SUITS[id[0]].symbol, col: SUITS[id[0]].color };
+function hand() {
+  const h = db.history.find(x => x.date === render.handDate);
+  if (!h) return go('mydeck');
+  const d = new Date(h.date), mode = h.mode || 'deck';
+  const log = h.log || [], played = log.filter(l => !l.bonus && !/^Skipped/.test(l.note) && l.note !== 'Repeat set skipped');
+  const n = played.length, step = n > 1 ? Math.min(6.5, 110 / (n - 1)) : 0;
+  const fan = played.map((l, i) => { const c = cardInfo(l.id, mode), k = SUIT_LOOK(l.id), num = c.wild ? 'W' : c.n;
+    return `<div class="hp-c" style="transform:rotate(${((i - (n - 1) / 2) * step).toFixed(2)}deg)"><i style="color:${k.col}">${num}<br>${k.sym}</i><em style="color:${k.col}">${k.sym}</em></div>`; }).join('');
+  const rows = log.map(l => { const c = cardInfo(l.id, mode), k = SUIT_LOOK(l.id), pts = `${l.pts > 0 ? '+' : ''}${l.pts}`;
+    return l.bonus ? `<div class="row hp-bon"><span><i>✦</i> ${esc(l.note)}</span><b>${pts}</b></div>`
+      : `<div class="row"><span><i style="color:${k.col}">${k.sym}</i> ${esc(c.name)}${l.note ? ` <small class="muted">· ${esc(l.note)}</small>` : ''}</span><b>${pts}</b></div>`; }).join('');
+  $app.innerHTML = `
+    <header class="top">${backTo('mydeck', 'MyDeck')}<div class="orn"><i></i><b>✦</b><h1>${MON[d.getMonth()]} ${d.getDate()}</h1><b>✦</b><i></i></div>
+      <p class="hp-sub">${modeName(h)} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p></header>
+    ${n ? `<div class="hp-fan">${fan}</div>` : ''}
+    <div class="hp-tiles"><div><b>${n0(h.points)}</b><small>Points</small></div><div><b>${h.cards}</b><small>Cards</small></div><div><b>${h.skips || 0}</b><small>Skips</small></div><div><b>${bestRunOf(h)}</b><small>Best combo</small></div></div>
+    <section class="panel"><h2>Play by play</h2>${rows || '<p class="muted small">Card-by-card detail is only kept for your 50 most recent workouts.</p>'}</section>`;
+  requestAnimationFrame(centerFan);
+}
+// Centre the fanned hand in the open space between the title and the stat tiles.
+function centerFan() {
+  const f = $app.querySelector('.hp-fan'), a = $app.querySelector('.hp-sub'), b = $app.querySelector('.hp-tiles');
+  if (!f || !a || !b) return;
+  f.style.transform = ''; const cs = [...f.children].map(c => c.getBoundingClientRect());
+  const top = Math.min(...cs.map(r => r.top)), bot = Math.max(...cs.map(r => r.bottom));
+  f.style.transform = `translateY(${(a.getBoundingClientRect().bottom + b.getBoundingClientRect().top) / 2 - (top + bot) / 2}px)`;
+}
+
 function history() {
   $app.innerHTML = `
     <header class="top"><button class="back" data-go="mydeck">‹ MyDeck</button><h1>Workout history</h1></header>
@@ -841,6 +871,7 @@ document.addEventListener('click', e => {
   }
   const t = e.target.closest('[data-go]');
   if (!t || dealing) return;
+  if (t.dataset.go === 'hand') render.handDate = t.dataset.date;
   const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (motion && t.classList.contains('flipcard')) dealToFlip(t);
   else if (motion && render.view === 'flip' && t.dataset.go === 'menu') dropToMenu();
