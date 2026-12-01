@@ -511,7 +511,10 @@ async function sweepToMenu() {
       Object.assign(f.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
       document.body.appendChild(f); flyers.push([f, r]); });
     if (hand) hand.style.visibility = 'hidden';
-    parts.forEach(e => anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 220 }));
+    // The baseline panel and tiles glide back down as they fade (the reverse of how they came in); the rest just fades.
+    parts.forEach(e => e.matches('.panel,.tilepair')
+      ? anim(e, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(70px)' }], { duration: 460, easing: 'cubic-bezier(.6,0,.8,.3)' })
+      : anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 220 }));
     flyers.slice().reverse().forEach(([f, r], i) => {
       const c = `translate(${r.width / 2}px,${r.height / 2}px)`, u = `translate(${-r.width / 2}px,${-r.height / 2}px)`, o = { duration: 320, delay: i * 60, easing: out };
       anim(f, [{ transform: 'none' }, { transform: `translate(${W - r.left + 20}px,30px)` }], o).then(() => f.remove());   // gone once off screen
