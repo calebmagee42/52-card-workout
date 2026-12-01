@@ -649,6 +649,52 @@ async function handClose() {
   $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
   dealing = false;
 }
+// ---------- Game modes <-> a mode's screen ("Row Opens"): the mode's row opens up into the first panel of its screen.
+// Back, the panel folds down into the row. Uses tileBox/boxAt from the Settings transition. ----------
+async function rowOpen(row) {
+  if (dealing) return; dealing = true;
+  const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
+  let b;
+  try {
+    const r = row.getBoundingClientRect();
+    $app.querySelectorAll('.top,.label,.mode').forEach(e => { if (e !== row) anim(e, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 240 }); });
+    await Promise.all([...row.children].map(ch => anim(ch, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 })));
+    b = tileBox(r); row.style.visibility = 'hidden';
+    go(row.dataset.go);
+    const parts = [...$app.querySelectorAll('.top,.panel')], first = $app.querySelector('.panel'), fr = first.getBoundingClientRect();
+    parts.forEach(e => e.style.opacity = 0);
+    await anim(b, [boxAt(r), boxAt(fr)], { duration: 460, easing: 'cubic-bezier(.3,.7,.2,1)' });
+    first.style.opacity = ''; b.remove();
+    [...first.children].forEach((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: i * 40 }));
+    await Promise.all(parts.filter(e => e !== first).map((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 80 })));
+  } catch (e) { if (!['home', 'classic'].includes(render.view)) go(row.dataset.go); }
+  if (b) b.remove();
+  $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
+  dealing = false;
+}
+async function rowClose() {
+  if (dealing) return; dealing = true;
+  const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
+  let b;
+  try {
+    window.scrollTo(0, 0);
+    const from = render.view, first = $app.querySelector('.panel'), fr = first.getBoundingClientRect();
+    $app.querySelectorAll('.top,.panel').forEach(e => { if (e !== first) anim(e, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 220 }); });
+    await Promise.all([...first.children].map(e => anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 180 })));
+    b = tileBox(fr); first.style.opacity = 0;
+    go('flip');
+    const row = $app.querySelector(`.mode[data-go="${from}"]`), fp = [...$app.querySelectorAll('.top,.label,.mode')];
+    if (!row) throw 0;
+    const r = row.getBoundingClientRect(); fp.forEach(e => e.style.opacity = 0);
+    await anim(b, [boxAt(fr), boxAt(r)], { duration: 440, easing: 'cubic-bezier(.4,0,.2,1)' });
+    b.remove(); row.style.opacity = '';
+    [...row.children].forEach(ch => anim(ch, [{ opacity: 0 }, { opacity: 1 }], { duration: 240 }));
+    await Promise.all(fp.filter(e => e !== row).map((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 70 })));
+  } catch (e) { if (render.view !== 'flip') go('flip'); }
+  if (b) b.remove();
+  $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
+  dealing = false;
+}
 // ---------- Back to the menu: the mode screen clears and the Flip card drops back in with a spin ----------
 async function dropToMenu(leaving) {
   if (dealing) return; dealing = true;
@@ -956,6 +1002,8 @@ document.addEventListener('click', e => {
   else if (motion && render.view === 'settings' && t.dataset.go === 'menu') gearClose();
   else if (motion && render.view === 'mydeck' && t.dataset.go === 'hand') handOpen(t);
   else if (motion && render.view === 'hand' && t.dataset.go === 'mydeck') handClose();
+  else if (motion && render.view === 'flip' && t.classList.contains('mode') && ['home', 'classic'].includes(t.dataset.go)) rowOpen(t);
+  else if (motion && ['home', 'classic'].includes(render.view) && t.dataset.go === 'flip') rowClose();
   else go(t.dataset.go);
 });
 
