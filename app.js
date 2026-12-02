@@ -399,10 +399,14 @@ async function exportHistory() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-// ---------- Help: send feedback (opens a pre-filled email) ----------
-const FEEDBACK_EMAIL = '';   // set once Caleb confirms the address can be public
-function feedbackHref() {
-  return `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent('The Deck feedback')}`;
+// ---------- Help: send feedback (saved to the feedback table in Supabase; Caleb reads it in the Table Editor) ----------
+async function sendFeedback(text) {
+  text = String(text || '').trim();
+  if (!text) return toast(['Write something first']);
+  if (!signedIn || !window.Sync) return toast(['Sign in to send feedback']);
+  const ok = await Sync.sendFeedback(text, `${navigator.userAgent}`.slice(0, 300));
+  toast([ok ? 'Thanks! Feedback sent' : "Couldn't send. Check your connection and try again"]);
+  return ok;
 }
 
 // ---------- login splash, sign in and sign up ----------

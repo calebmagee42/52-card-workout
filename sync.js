@@ -83,6 +83,13 @@ window.Sync = (() => {
       <button class="btn" id="sync-out">Sign out</button></section>`;
   }
 
+  // Settings > Help > Send feedback. Insert-only: the app can't read feedback back.
+  async function sendFeedback(message, device) {
+    if (!user) return false;
+    const { error } = await client.from('feedback').insert({ user_id: user.id, message, device });
+    return !error;
+  }
+
   async function signIn(email, password) {
     setAuthStatus('Signing in…');
     const { error } = await client.auth.signInWithPassword({ email, password });
@@ -146,7 +153,7 @@ window.Sync = (() => {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
 
   return {
-    panel, signIn, signUp, sendLink,
+    panel, sendFeedback, signIn, signUp, sendLink,
     changed() { clearTimeout(timer); timer = setTimeout(() => push(false), 800); },
   };
 })();
