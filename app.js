@@ -487,7 +487,7 @@ async function dealToDeck() {
       anim(e, [{ transform: 'none', opacity: 1 }, { transform: 'translateX(-110%)', opacity: 0 }], { duration: 300, delay: i * 50, easing: 'cubic-bezier(.5,0,.8,.4)' })));
     go('mydeck');
     const pc = $app.querySelector('.pcard'), hand = $app.querySelector('.hand'), cards = [...$app.querySelectorAll('.hcard')];
-    const parts = [...$app.querySelectorAll('.top,.banner,.pc-hint,.sect,.hand,.onfelt,.panel,.tilepair')];
+    const parts = [...$app.querySelectorAll('.top,.banner,.pc-hint,.sect,.hand,.onfelt,.panel,.tilepair,.tile2.wide')];
     parts.forEach(e => e.style.opacity = 0); pc.style.opacity = 0;
     const top = parts.shift(); anim(top, [{ opacity: 0, transform: 'translateY(-14px)' }, { opacity: 1, transform: 'none' }], { duration: 320 });
     await anim(pc, [{ opacity: 1, transform: `translate(${W}px,40px) rotate(18deg)` }, { opacity: 1, transform: 'none' }], { duration: 520, delay: 80, easing: 'cubic-bezier(.2,.8,.25,1)' });
@@ -498,7 +498,7 @@ async function dealToDeck() {
     parts.forEach(e => { e.style.opacity = ''; e.getAnimations().forEach(a => a.cancel()); });
     parts.filter(e => e !== hand).forEach((e, i) => {
       // The baseline panel and tiles glide up from lower down, in step with the hands being dealt.
-      const glide = e.matches('.panel,.tilepair');
+      const glide = e.matches('.panel,.tilepair,.tile2.wide');
       anim(e, [{ opacity: 0, transform: `translateY(${glide ? 70 : 16}px)` }, { opacity: 1, transform: 'none' }],
         glide ? { duration: 700, delay: 120 + i * 40, easing: 'cubic-bezier(.2,.7,.2,1)' } : { duration: 340, delay: i * 60 });
     });
@@ -519,13 +519,13 @@ async function sweepToMenu() {
   try {
     window.scrollTo(0, 0);
     const pc = $app.querySelector('.pcard'), hand = $app.querySelector('.hand');
-    const parts = [...$app.querySelectorAll('.banner,.pc-hint,.sect,.onfelt,.panel,.tilepair')];
+    const parts = [...$app.querySelectorAll('.banner,.pc-hint,.sect,.onfelt,.panel,.tilepair,.tile2.wide')];
     if (hand) [...hand.children].forEach(c => { const r = c.getBoundingClientRect(), f = c.cloneNode(true); f.classList.add('flyhand');
       Object.assign(f.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
       document.body.appendChild(f); flyers.push([f, r]); });
     if (hand) hand.style.visibility = 'hidden';
     // The baseline panel and tiles glide back down as they fade (the reverse of how they came in); the rest just fades.
-    parts.forEach(e => e.matches('.panel,.tilepair')
+    parts.forEach(e => e.matches('.panel,.tilepair,.tile2.wide')
       ? anim(e, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(70px)' }], { duration: 460, easing: 'cubic-bezier(.6,0,.8,.3)' })
       : anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 220 }));
     flyers.slice().reverse().forEach(([f, r], i) => {
@@ -601,7 +601,7 @@ async function gearClose() {
 function handFlyer(card, r) { const c = card.cloneNode(true); c.classList.add('flyhand');
   Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', transformOrigin: '50% 50%', visibility: 'visible' });
   document.body.appendChild(c); return c; }
-const MYDECK_PARTS = '.top,.banner,.pcard,.pc-hint,.sect,.hand,.onfelt,.panel,.tilepair';
+const MYDECK_PARTS = '.top,.banner,.pcard,.pc-hint,.sect,.hand,.onfelt,.panel,.tilepair,.tile2.wide';
 // Where the fan's cards stack up when gathered (the unrotated card spot), and the move from a hand card to there.
 const fanPile = f => { const r = f.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.bottom - 44, w: 62 }; };
 const toPile = (r, p) => `translate(${p.x - (r.left + r.width / 2)}px,${p.y - (r.top + r.height / 2)}px) scale(${p.w / r.width})`;
