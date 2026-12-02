@@ -1206,7 +1206,8 @@ function setup() {
     ${custom || from ? '<button class="wsreset" data-qs="normal">Back to Normal</button>' : ''}</section>`;
   $app.innerHTML = `
     <header class="top shead"><div><small>${MODES[mode].name}</small><h1>Shuffled</h1><p>Cut the deck. Begin.</p></div>
-      <div class="sfan" aria-hidden="true"><span style="color:${SUITS.U.color}">${SUITS.U.symbol}</span><span style="color:${SUITS.A.color}">${SUITS.A.symbol}</span><span style="color:${SUITS.G.color}">${SUITS.G.symbol}</span></div></header>
+      <div class="scol"><div class="sfan" aria-hidden="true"><span style="color:${SUITS.U.color}">${SUITS.U.symbol}</span><span style="color:${SUITS.A.color}">${SUITS.A.symbol}</span><span style="color:${SUITS.G.color}">${SUITS.G.symbol}</span></div>
+      <button class="rulesbtn" id="rules">${RULES_ICON}Rules</button></div></header>
     <section class="panel hlwrap"><div class="hlcard"><img src="${CARD_BACKS[mode]}" alt="Card back"><p class="muted small">${deckCount(ws)} cards ready</p></div>
       <div class="hlside"><div class="wslbl">Your ${mode === 'classic' ? 'Classic' : 'Deck'} stats</div><div class="hlgrid">
         <div><small>Best score</small><b>${n0(st.best)}</b></div><div><small>Best combo</small><b>${st.combo}</b></div>
@@ -1225,7 +1226,41 @@ function setup() {
   };
   document.getElementById('cancel').onclick = () => go(mode === 'classic' ? 'classic' : 'home');
   const o = document.getElementById('ws-open'); if (o) o.onclick = () => { render.wsOpen = true; refreshSetup(); };
+  document.getElementById('rules').onclick = () => showRules(mode);
   wireQsHold();
+  if (!db.rulesSeen && !document.querySelector('.coach')) setTimeout(rulesCoach, motionOn() ? 650 : 50);
+}
+const RULES_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M19 19v2H6"/></svg>';
+// The Rules sheet: the mode's fixed rules summary, one suit symbol per line.
+function showRules(mode) {
+  const m = document.getElementById('modal'); if (!m) return;
+  const marks = Object.keys(SUITS);
+  m.innerHTML = `<div class="modal" id="rules-bg"><div class="sheet rules"><span class="rk">Rules</span><h2>${MODES[mode].name}</h2>
+    <ul>${RULES[mode].map((t, i) => `<li><span style="color:${SUITS[marks[i % marks.length]].color}">${SUITS[marks[i % marks.length]].symbol}</span>${esc(t)}</li>`).join('')}</ul>
+    <button class="btn primary" id="rules-ok">Got it</button></div></div>`;
+  const close = () => { m.innerHTML = ''; };
+  document.getElementById('rules-ok').onclick = close;
+  document.getElementById('rules-bg').onclick = e => { if (e.target.id === 'rules-bg') close(); };
+}
+// First time ever on the Shuffled screen: dim everything, ring the Rules button and point an arrow at it. Never shown again.
+function rulesCoach() {
+  const b = document.getElementById('rules');
+  if (render.view !== 'setup' || !b || db.rulesSeen || document.querySelector('.coach')) return;
+  window.scrollTo(0, 0);
+  const r = b.getBoundingClientRect(), pad = 7, W = window.innerWidth;
+  const ring = { l: r.left - pad, t: r.top - pad, w: r.width + pad * 2, h: r.height + pad * 2 };
+  const tipTop = ring.t + ring.h + 90;
+  // Arrow: a gentle curve from the top of the tip box up to just under the ring. The head follows the curve's final direction.
+  const x2 = r.left + r.width / 2, y2 = ring.t + ring.h + 8, x1 = W / 2 + (x2 - W / 2) * 0.35, y1 = tipTop - 6;
+  const cx = (x1 + x2) / 2 - 30, cy = (y1 + y2) / 2, ang = Math.atan2(y2 - cy, x2 - cx), L = 13;
+  const wing = s => `${(x2 - L * Math.cos(ang + s)).toFixed(1)},${(y2 - L * Math.sin(ang + s)).toFixed(1)}`;
+  document.body.insertAdjacentHTML('beforeend', `<div class="coach" role="dialog" aria-label="Rules tip">
+    <div class="ring" style="left:${ring.l}px;top:${ring.t}px;width:${ring.w}px;height:${ring.h}px"></div>
+    <svg class="arrow" width="${W}" height="${tipTop}" aria-hidden="true"><path d="M${x1},${y1} Q${cx},${cy} ${x2},${y2}" class="shaft"/>
+      <polyline points="${wing(0.5)} ${x2},${y2} ${wing(-0.5)}"/></svg>
+    <div class="tip" style="top:${tipTop}px"><h3>Every mode has rules</h3><p>Tap <b>Rules</b> any time to see how this mode is played and scored.</p>
+      <button class="btn primary" id="coach-ok">Got it</button></div></div>`);
+  document.getElementById('coach-ok').onclick = () => { db.rulesSeen = true; save(); document.querySelector('.coach').remove(); };
 }
 // Redraw the Shuffled screen without jumping back to the top.
 function refreshSetup() { const y = window.scrollY; setup(); window.scrollTo(0, y); }

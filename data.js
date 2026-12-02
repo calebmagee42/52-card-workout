@@ -57,3 +57,18 @@ const MODES = {
   deck: { name: 'The Deck', blurb: 'Five suits of 10 different exercises. Reps scale to your weekly baseline test.' },
   classic: { name: 'The Classic', blurb: 'One move per suit. The number on the card is your reps. No baseline test needed.' },
 };
+// The rules summary behind the Rules button on the Shuffled screen. Fixed text: it doesn't change with per-workout settings.
+const RULES = {
+  deck: [
+    'Flip a card and do the exercise. Your reps are derived from your baseline values.',
+    "Points = the card's number. Streaks, Runs and Suit Runs earn bonuses.",
+    'Skip once and you get 0 points and the card goes to the bottom. Skip twice in a row and you lose points.',
+    'Wildcards: the Finisher (Burpees, 15 pts) and Double Down (Doubles the next card).',
+    'Finish all 52 cards for a +50 clean deck bonus.',
+  ],
+  classic: [
+    "Each card will feature the suit's applicable baseline exercise (push-up, sit-up, glute bridge, curl, squat).",
+    "Reps = the card's number. No baseline needed.",
+    'Scoring, skips and wildcards work the same as The Deck. The Finisher is 10 Burpees.',
+  ],
+};
