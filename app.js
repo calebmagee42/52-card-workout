@@ -51,7 +51,7 @@ const daysSince = iso => Math.floor((Date.now() - new Date(iso).getTime()) / 864
 const PREF_DEFAULTS = {
   unit: 'lb', howTo: true, awake: true, reminder: true, motion: true, text: 'm',
   sound: true, vibrate: true,
-  sounds: { flip: true, shuffle: true, beeps: true, bonus: true, wild: true, skip: true, fanfare: true },
+  sounds: { flip: true, shuffle: true, beeps: true, bonus: true, wild: true, skip: true, fanfare: true, rest: true },
   vibes: { zero: true, lead: true, bonus: true },
 };
 function pref() {
@@ -95,21 +95,22 @@ const MENU_BACK = 'cards/back-menu.svg';   // the Flip card on the main menu
 const cardImage = (id, mode) => (mode === 'classic' && id[0] !== 'W' ? `cards/classic/${id}.webp` : `cards/${id}.webp`);
 
 // Returns {main, sub} text for a card, with reps doubled when asked.
-function cardLabel(id, b, doubled, mode) {
+// pct = rep intensity for this workout (Adjust settings), 100 = normal.
+function cardLabel(id, b, doubled, mode, pct = 100) {
   const c = cardInfo(id, mode);
-  const x = doubled ? 2 : 1;
+  const x = doubled ? 2 : 1, k = pct / 100;
   if (id === 'W2') return { main: 'NEXT CARD ×2', sub: 'Split into 2 sets if you need to' };
   if (mode === 'classic') {
-    if (id === 'W1') return { main: `${10 * x} BURPEES`, sub: `Step-back burpees${doubled ? ' · Doubled' : ''}` };
-    const r = c.n * x;
+    if (id === 'W1') return { main: `${R(10, pct) * x} BURPEES`, sub: `Step-back burpees${doubled ? ' · Doubled' : ''}` };
+    const r = R(c.n, pct) * x;
     return { main: c.suit === 'A' ? `${r} @ ${showWt(b.lb)} ${unitName().toUpperCase()}` : `${r} REP${r === 1 ? '' : 'S'}`, sub: `${c.name} · Card ${c.n}${doubled ? ' · Doubled' : ''}` };
   }
   if (id === 'W1') {
     const avg = (b.push + b.sit + b.bridge + b.curl + b.squat) / 5;
-    return { main: `${R(avg, 30) * x} BURPEES`, sub: `Step-back burpees · 30% of your average baseline` };
+    return { main: `${R(avg, 30 * k) * x} BURPEES`, sub: `Step-back burpees · 30% of your average baseline` };
   }
   const base = b[SUITS[c.suit].base];
-  const r = R(base, c.pct) * x;
+  const r = R(base, c.pct * k) * x;
   const lb = `${showWt(b.lb)} ${unitName().toUpperCase()}`;
   const main = {
     reps: `${r} REP${r === 1 ? '' : 'S'}`, side: `${r} / SIDE`, steps: `${r} STEPS EACH WAY`, sec: `${r} SEC`,
@@ -125,12 +126,18 @@ function shuffle(a) {
   return a;
 }
 
-function newGame(mode, lb) {
+function newGame(mode, lb, ws, wsFrom) {
+  ws = wsNorm(ws);
+  const base = mode === 'classic' ? { lb } : Object.assign({}, currentBaseline());
+  if (ws.lb) base.lb = ws.lb;
+  const deck = buildDeck(ws);
   return {
     mode,
     started: new Date().toISOString(),
-    baseline: mode === 'classic' ? { lb } : currentBaseline(),
-    deck: shuffle(ALL_IDS.slice()),  // deck[0] is the card showing once flipped
+    baseline: base,
+    ws, wsFrom: wsFrom || null,   // this workout's settings, and the saved setup they started from
+    total: deck.length,
+    deck,              // deck[0] is the card showing once flipped
     flipped: false,
     points: 0,
     done: [],          // ids completed
@@ -198,7 +205,7 @@ function completeCurrent(g) {
 }
 
 function checkClean(g, toasts) {
-  if (!g.cleanGiven && g.skips === 0 && g.done.length === 52 && !g.repeat) {
+  if (!g.cleanGiven && g.skips === 0 && g.done.length === (g.total || 52) && !g.repeat) {
     g.cleanGiven = true; g.points += 50;
     g.log.push({ id: 'CLEAN', pts: 50, note: 'Clean deck', bonus: true }); toasts.push('Clean deck! +50');
   }
@@ -232,13 +239,89 @@ function finishGame(g) {
     cards: g.done.length,
     skips: g.skips, log: g.log,
   };
+  // Only keep settings on the record when they differ from Normal (plus the deck size for the cards-of-N line).
+  if (g.total && g.total !== 52) result.total = g.total;
+  if (g.ws && !wsSame(g.ws, WS_NORMAL)) result.ws = g.ws;
+  if (g.wsFrom) result.wsFrom = g.wsFrom;
+  result.ask = askSave(g);
   result.clean = isClean(result); result.run = bestRunOf(result);
   if (result.cards > 0) db.history.unshift(result);   // don't log a workout ended before any card
   // Keep every workout for career stats, but only the latest 50 keep their card-by-card log.
   db.history.forEach((h, i) => { if (i >= 50 && h.log) { h.clean = isClean(h); h.run = bestRunOf(h); delete h.log; } });
+  if (result.cards === 0) result.ask = null;
   db.game = null; db.lastResult = result; save();
   if (result.cards > 0) Sfx.play(result.clean ? 'fanfareBig' : 'fanfare', 0.15);
   return result;
+}
+
+// ---------- Per-workout settings ("Adjust settings" on the Shuffled screen) ----------
+// Every workout starts on Normal. Changes only last for that workout, unless they're saved as a named setup
+// (db.workoutSets, shown as quick settings). suits is a string of suit letters; skips -1 = unlimited; lb null = usual weight.
+const SUIT_SHORT = { U: 'Upper', C: 'Core', L: 'Lower', A: 'Arms', G: 'Legs' };
+const WS_NORMAL = { rest: 0, chime: true, auto: false, lb: null, wild: true, suits: Object.keys(SUITS).join(''), size: 'full', pct: 100, skips: -1 };
+const WS_KEYS = Object.keys(WS_NORMAL);
+const wsNorm = ws => { const o = Object.assign({}, WS_NORMAL); WS_KEYS.forEach(k => { if (ws && ws[k] !== undefined) o[k] = ws[k]; }); return o; };
+const wsSame = (a, b) => { a = wsNorm(a); b = wsNorm(b); return WS_KEYS.every(k => a[k] === b[k]); };
+const wsSets = () => (db.workoutSets || []).filter(x => !x.deleted);
+const wsSet = id => wsSets().find(x => x.id === id);
+
+// How many cards a deck has with these settings. Half and Quick keep the suits even.
+function deckCount(ws, size = ws.size) {
+  const nW = ws.wild ? 2 : 0, full = ws.suits.length * 10 + nW;
+  const t = size === 'half' ? Math.round(full / 2) : size === 'quick' ? Math.round(full / 4) : full;
+  return Math.max(ws.suits.length, t - nW) + nW;
+}
+function buildDeck(ws) {
+  const suits = ws.suits.split(''), wild = ws.wild ? ['W1', 'W2'] : [];
+  const n = deckCount(ws) - wild.length, per = {};
+  suits.forEach(x => { per[x] = Math.floor(n / suits.length); });
+  shuffle(suits.slice()).slice(0, n % suits.length).forEach(x => per[x]++);
+  const ids = suits.flatMap(x => shuffle(SUITS[x].cards.map((_, i) => x + (i + 1))).slice(0, per[x]));
+  return shuffle(ids.concat(wild));
+}
+// Short tags for anything that changes how hard or how big the workout is. Shown on the hand in history.
+function wsTags(ws) {
+  if (!ws) return [];
+  ws = wsNorm(ws); const t = [];
+  if (ws.size !== 'full') t.push(ws.size === 'half' ? 'Half deck' : 'Quick deck');
+  const out = Object.keys(SUITS).filter(x => !ws.suits.includes(x));
+  if (out.length) t.push(ws.suits.length <= 2 ? ws.suits.split('').map(x => SUIT_SHORT[x]).join(' + ') + ' only' : out.map(x => 'No ' + SUIT_SHORT[x]).join(' · '));
+  if (!ws.wild) t.push('No wildcards');
+  if (ws.pct !== 100) t.push(`${ws.pct}% reps`);
+  if (ws.skips === 0) t.push('No skips'); else if (ws.skips > 0) t.push(`${ws.skips} skips max`);
+  if (ws.lb) t.push(`${showWt(ws.lb)} ${unitName()} weights`);
+  return t;
+}
+const tagLine = h => { const t = wsTags(h.ws); return t.length ? `<br><small class="wtag">${esc(t.join(' · '))}</small>` : ''; };
+function wsSummary(ws) {
+  ws = wsNorm(ws);
+  const parts = [{ full: 'Full deck', half: 'Half deck', quick: 'Quick deck' }[ws.size] + ` (${deckCount(ws)} cards)`];
+  if (ws.suits.length < 5) parts.push(wsTags({ suits: ws.suits }).join(''));
+  parts.push(ws.wild ? 'wildcards in' : 'no wildcards', ws.rest ? `rest ${ws.rest}s` : 'no rest timer', `${ws.pct}% reps`,
+    ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : `${ws.skips} skips`);
+  if (ws.lb) parts.push(`${showWt(ws.lb)} ${unitName()}`);
+  return parts.join(' · ');
+}
+// After a workout: ask to save new settings, or to update the saved setup they came from. null = don't ask.
+function askSave(g) {
+  if (!g.ws || wsSame(g.ws, WS_NORMAL) || wsSets().some(x => wsSame(x.ws, g.ws))) return null;
+  return g.wsFrom && wsSet(g.wsFrom) ? 'update' : 'new';
+}
+function saveWsSet(name, ws, id) {
+  db.workoutSets = db.workoutSets || [];
+  const at = new Date().toISOString(), old = id && db.workoutSets.find(x => x.id === id);
+  if (old) Object.assign(old, ws ? { ws: wsNorm(ws) } : {}, name ? { name } : {}, { at });
+  else db.workoutSets.push({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, ws: wsNorm(ws), at });
+  save();
+}
+function deleteWsSet(id) {
+  const x = (db.workoutSets || []).find(y => y.id === id); if (!x) return;
+  Object.keys(x).forEach(k => { if (k !== 'id') delete x[k]; }); x.deleted = true; x.at = new Date().toISOString(); save();
+}
+// Highlights for one game mode, shown next to the card back before a workout.
+function modeStats(mode) {
+  const h = db.history.filter(x => (x.mode || 'deck') === mode);
+  return { best: h.reduce((m, x) => Math.max(m, x.points), 0), combo: h.reduce((m, x) => Math.max(m, bestRunOf(x)), 0), clean: h.filter(isClean).length, played: h.length };
 }
 
 // ---------- ui helpers ----------
@@ -262,6 +345,7 @@ function render() {
 }
 function go(view) {
   if (typeof Timer !== 'undefined') Timer.stop();
+  if (typeof Rest !== 'undefined') Rest.stop();
   if (view !== 'settings') { render.setPage = null; render.delAcct = null; }
   render.view = view; render.confirmClear = false; render();
 }
@@ -294,7 +378,7 @@ const Sfx = {
     f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol;
     src.buffer = buf; src.connect(f).connect(g).connect(x.destination); src.start(t0);
   },
-  // name: flip, shuffle, bonus, wild, skip, fanfare, fanfareBig. at = delay in seconds.
+  // name: flip, shuffle, bonus, wild, skip, rest, fanfare, fanfareBig. at = delay in seconds.
   play(name, at = 0) {
     if (!Sfx.on(name === 'fanfareBig' ? 'fanfare' : name) || !Sfx.audio()) return;
     const T = Sfx.tone, N = Sfx.noise;
@@ -302,6 +386,7 @@ const Sfx = {
     else if (name === 'shuffle') { for (let i = 0; i < 9; i++) N(0.05, at + i * 0.055 + Math.random() * 0.015, 2200 + Math.random() * 1500, 0.22, 1); N(0.12, at + 0.55, 1500, 0.3); }
     else if (name === 'bonus') { [1046.5, 1318.5, 1568].forEach((f, i) => T(f, 0.22, at + i * 0.08, 'triangle', 0.16)); T(2093, 0.35, at + 0.24, 'sine', 0.08); }
     else if (name === 'wild') { T(523, 0.5, at, 'sine', 0.12, 1568); T(659, 0.5, at + 0.04, 'sine', 0.08, 1976); [1568, 1976, 2349].forEach((f, i) => T(f, 0.18, at + 0.32 + i * 0.06, 'sine', 0.07)); }
+    else if (name === 'rest') { [[784, 0], [1175, 0.16]].forEach(([f, t]) => { T(f, 0.9, at + t, 'sine', 0.16); T(f * 2.01, 0.6, at + t, 'sine', 0.04); }); }
     else if (name === 'skip') { T(140, 0.22, at, 'sine', 0.35, 55); N(0.08, at, 300, 0.25, 0.7); }
     else if (name === 'fanfare' || name === 'fanfareBig') {
       const notes = name === 'fanfare' ? [[523, 0], [659, 0.14], [784, 0.28], [1046, 0.42, 0.5]] : [[523, 0], [523, 0.12], [523, 0.24], [659, 0.36, 0.25], [784, 0.62], [659, 0.76], [784, 0.9], [1046, 1.04, 0.9]];
@@ -314,7 +399,7 @@ const Sfx = {
 };
 
 const modeName = h => MODES[h.mode || 'deck'].name;
-const historyRow = h => `<div class="row"><span>${fmtDate(h.date)}<br><small class="muted">${modeName(h)}</small></span><span>${h.cards} / 52 cards</span><b>${h.points} pts</b></div>`;
+const historyRow = h => `<div class="row"><span>${fmtDate(h.date)}<br><small class="muted">${modeName(h)}</small></span><span>${h.cards} / ${h.total || 52} cards${tagLine(h)}</span><b>${h.points} pts</b></div>`;
 
 const ICON_DECK = '<svg viewBox="0 0 52 52" width="44" height="44" aria-hidden="true"><rect x="10" y="16" width="32" height="26" rx="4" fill="none" stroke="#8e6f27" stroke-width="2.5"/><path d="M13 12h26M16 8h20" stroke="#8e6f27" stroke-width="2.5" stroke-linecap="round"/><path d="M18 33l5-6 4 4 7-9" fill="none" stroke="#2E8B57" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICON_GEAR = '<svg viewBox="0 0 52 52" width="44" height="44" aria-hidden="true"><g fill="none" stroke="#8e6f27" stroke-width="2.5" stroke-linecap="round"><circle cx="26" cy="26" r="7"/><path d="M26 8v6M26 38v6M8 26h6M38 26h6M13.3 13.3l4.3 4.3M34.4 34.4l4.3 4.3M13.3 38.7l4.3-4.3M34.4 17.6l4.3-4.3"/><circle cx="26" cy="26" r="13"/></g></svg>';
@@ -405,7 +490,7 @@ function mydeck() {
   const h = db.history, bs = db.baselines, b = currentBaseline(), first = bs[0];
   const hand = h.slice(0, 3).map(x => `<button class="hcard" data-go="hand" data-date="${esc(x.date)}"><img src="${CARD_BACKS[x.mode || 'deck']}" alt="">
       <span><b>${fmtDate(x.date)}</b><small>${modeName(x)}</small></span>
-      <span class="hcard-p">${n0(x.points)}<small>POINTS</small></span><span class="hcard-c">${x.cards} / 52 cards</span></button>`).join('');
+      <span class="hcard-p">${n0(x.points)}<small>POINTS</small></span><span class="hcard-c">${x.cards} / ${x.total || 52} cards</span></button>`).join('');
   const moves = [['Push', 'push'], ['Sit', 'sit'], ['Bridge', 'bridge'], ['Curl', 'curl'], ['Squat', 'squat']];
   const delta = k => { const d = b[k] - first[k]; return bs.length < 2 || !d ? '<span class="eq">–</span>' : d > 0 ? `<span class="up">▲ ${d}</span>` : `<span class="dn">▼ ${-d}</span>`; };
   const left = b ? 7 - daysSince(b.date) : 0;
@@ -480,7 +565,11 @@ const setPage = {
       ${sw('awake', p.awake, 'Keep screen awake', 'Stops your phone dimming while a workout is on screen')}
       ${sw('howTo', p.howTo, 'Show how-to text on cards', 'Turn off once you know the moves')}
       <div class="switch static"><span>Weight unit<small>For dumbbell cards and your baseline</small></span>${segPref('unit', p.unit, [['lb', 'lb'], ['kg', 'kg']], 'mini')}</div>
-      ${sw('reminder', p.reminder, 'Retest reminder', 'Shows on the menu when your weekly baseline test is due')}</section>`;
+      ${sw('reminder', p.reminder, 'Retest reminder', 'Shows on the menu when your weekly baseline test is due')}</section>
+      <section class="panel"><h2>Saved setups</h2>
+      ${wsSets().length ? wsSets().map(x => `<button class="linkrow" data-wsm="${x.id}"><span>${esc(x.name)}<small>${esc(wsSummary(x.ws))}</small></span><i>›</i></button>`).join('')
+        : '<p class="muted small">None yet. Change the settings before a workout, and afterwards you can save them here with a name.</p>'}</section>
+      <div id="modal"></div>`;
   },
   display() {
     const p = pref();
@@ -503,6 +592,7 @@ const setPage = {
       ${sw('sounds.wild', p.sounds.wild, 'Wildcard sound', '', s)}
       ${sw('sounds.skip', p.sounds.skip, 'Skip thud', '', s)}
       ${sw('sounds.fanfare', p.sounds.fanfare, 'End-of-workout fanfare', 'Bigger for a clean deck', s)}
+      ${sw('sounds.rest', p.sounds.rest, 'Rest timer chime', 'When the chime is on for a workout', s)}
       <h3>Vibration</h3>
       ${sw('vibes.zero', p.vibes.zero, 'Timer hits zero', '', v)}
       ${sw('vibes.lead', p.vibes.lead, '3-2-1 lead-in buzz', '', v)}
@@ -552,7 +642,7 @@ const RULES_HTML = `
     <li><b>Suit streak:</b> 3 or more cards of the same suit in a row. +5 for the 3rd, +10 for the 4th, +15 for the 5th, and so on.</li>
     <li><b>Run:</b> 3 or more cards going up by one in a row (any suits). Same +5, +10, +15 ladder.</li>
     <li><b>Suit Run:</b> a run in one suit. Scores double (+10, +20, +30…) and replaces the streak and run bonus.</li>
-    <li><b>Clean deck:</b> all 52 cards with no skips. +50.</li></ul></section>
+    <li><b>Clean deck:</b> every card in the deck (52 normally) with no skips. +50.</li></ul></section>
   <section class="panel rules"><h2>Skips</h2>
     <ul><li>Skip a card: 0 points, and it goes to the bottom of the deck.</li>
     <li>Skip 2 or more in a row: you lose half the total of those cards' numbers, rounded up.</li>
@@ -578,11 +668,11 @@ function timerPanel() {
 // ---------- Your data: export workout history (CSV, one row per workout) ----------
 function historyCsv() {
   const q = v => { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-  const rows = [['Date', 'Time', 'Mode', 'Points', 'Cards completed', 'Skips', 'Clean deck', 'Best combo']];
+  const rows = [['Date', 'Time', 'Mode', 'Points', 'Cards completed', 'Deck size', 'Skips', 'Clean deck', 'Best combo', 'Settings']];
   db.history.slice().reverse().forEach(h => {
     const d = new Date(h.date), clean = h.log ? isClean(h) : h.clean, run = h.log ? bestRunOf(h) : h.run;
     rows.push([d.toLocaleDateString('en-CA'), d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), modeName(h),
-      h.points, h.cards, h.skips || 0, clean ? 'Yes' : 'No', run || 0]);
+      h.points, h.cards, h.total || 52, h.skips || 0, clean ? 'Yes' : 'No', run || 0, wsTags(h.ws).join(' · ') || 'Normal']);
   });
   return rows.map(r => r.map(q).join(',')).join('\r\n');
 }
@@ -1029,7 +1119,7 @@ function classic() {
   document.getElementById('cf').onsubmit = e => {
     e.preventDefault();
     db.classicLb = Math.max(1, readWt(new FormData(e.target).get('lb')));
-    render.mode = 'classic'; go('setup');
+    startSetup('classic');
   };
 }
 
@@ -1052,7 +1142,7 @@ function home() {
       </section>`}
   `;
   const ds = document.getElementById('deck-setup');
-  if (ds) ds.onclick = () => { render.mode = 'deck'; go('setup'); };
+  if (ds) ds.onclick = () => startSetup('deck');
 }
 
 function baseline() {
@@ -1077,19 +1167,132 @@ function baseline() {
   };
 }
 
+// The Shuffled screen: this mode's highlights, quick settings (Normal + saved setups), optional Adjust settings, Begin.
+// The deck is dealt when Begin is tapped, so changing settings here costs nothing.
+function startSetup(mode) {
+  render.mode = mode; render.ws = wsNorm(); render.wsFrom = null; render.wsOpen = false; render.wsSec = 'rest';
+  go('setup');
+}
 function setup() {
-  const mode = render.mode || 'deck';
-  db.game = newGame(mode, db.classicLb); save();
+  const mode = render.mode || 'deck', ws = render.ws = wsNorm(render.ws), st = modeStats(mode), open = render.wsOpen;
+  const defLb = mode === 'classic' ? db.classicLb : (currentBaseline() || {}).lb;
+  const from = render.wsFrom && wsSet(render.wsFrom);
+  const custom = from ? !wsSame(ws, from.ws) : !wsSame(ws, WS_NORMAL);
+  const chip = (id, name, on) => `<button class="${on ? 'on' : ''}" data-qs="${id}">${esc(name)}</button>`;
+  const seg = (k, opts, cls = '') => `<div class="seg ${cls}">${opts.map(([v, l]) => `<button class="${ws[k] === v ? 'on' : ''}" data-ws="${k}" data-val="${v}">${l}</button>`).join('')}</div>`;
+  const tog = (k, label, sub = '') => `<label class="switch"><span>${label}${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" data-ws="${k}"${ws[k] ? ' checked' : ''}><i></i></label>`;
+  const row = (label, inner, sub = '') => `<div class="wsrow"><b>${label}${sub ? ` <small>${sub}</small>` : ''}</b>${inner}</div>`;
+  const sec = (k, title, sum, body) => `<button class="acc${render.wsSec === k ? ' open' : ''}" data-wsec="${k}"><span><b>${title}</b><small>${sum}</small></span><i>›</i></button>${render.wsSec === k ? `<div class="accbody">${body}</div>` : ''}`;
+  const lbNow = ws.lb || defLb;
+  const tags = wsTags(ws);
+  const settingsPanel = `<section class="panel wspanel">
+    ${sec('rest', 'Rest &amp; timers', `${ws.rest ? `Rest ${ws.rest}s` : 'No rest'} · chime ${ws.chime ? 'on' : 'off'} · auto-start ${ws.auto ? 'on' : 'off'}`,
+      row('Rest between cards', seg('rest', [[0, 'Off'], [15, '15s'], [30, '30s'], [45, '45s'], [60, '60s'], [90, '90s']], 'seg6'), 'tap to skip')
+      + tog('chime', 'Chime when rest ends', ws.rest ? '' : 'Turn on a rest timer to use this')
+      + tog('auto', 'Auto-start timed cards', 'Planks, wall sits and holds start when the card flips'))}
+    ${sec('deck', 'The deck', `${deckCount(ws)} cards · ${ws.suits.length} of 5 suits · wildcards ${ws.wild ? 'in' : 'out'}`,
+      row('Suits in play', `<div class="wchips">${Object.keys(SUITS).map(x => `<button class="${ws.suits.includes(x) ? '' : 'off'}" style="color:${SUITS[x].color}" data-wsuit="${x}">${SUITS[x].symbol}<small>${SUIT_SHORT[x]}</small></button>`).join('')}</div>`, `${ws.suits.length} of 5`)
+      + row('Deck size', seg('size', [['full', `Full ${deckCount(ws, 'full')}`], ['half', `Half ${deckCount(ws, 'half')}`], ['quick', `Quick ${deckCount(ws, 'quick')}`]], 'seg3'))
+      + tog('wild', 'Wildcards', 'Finisher and Double Down'))}
+    ${sec('challenge', 'Challenge', `${showWt(lbNow || 0)} ${unitName()} · ${ws.pct}% reps · ${ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : ws.skips + ' skips'}`,
+      `<div class="switch static"><span>Dumbbell weight<small>${ws.lb ? `Usually ${showWt(defLb)} ${unitName()}` : mode === 'classic' ? 'The weight you picked for this workout' : 'Your baseline weight'}</small></span>
+        <div class="wstep"><button data-wstep="-1" aria-label="Lighter">−</button><b>${showWt(lbNow || 0)} ${unitName()}</b><button data-wstep="1" aria-label="Heavier">+</button></div></div>`
+      + row('Rep intensity', seg('pct', [[75, '75%'], [100, '100%'], [125, '125%']], 'seg3'), 'points stay the same')
+      + row('Skip limit', seg('skips', [[-1, 'Unlimited'], [3, '3'], [0, 'None']], 'seg3')))}
+    ${tags.length ? `<p class="wstagnote">This hand will be tagged <b>${esc(tags.join(' · '))}</b> in your history.</p>` : ''}
+    ${custom || from ? '<button class="wsreset" data-qs="normal">Back to Normal</button>' : ''}</section>`;
   $app.innerHTML = `
-    <header class="top"><div class="suits">${suitDots()}</div><h1>Deck shuffled</h1>
-      <p class="muted">${mode === 'classic' ? 'The Classic: 52 cards are ready. The number on each card is your reps' : '52 cards are ready, with this week\'s reps filled in'}. Finish the whole deck for a +50 clean deck bonus, or stop whenever you like.</p></header>
-    <section class="panel center">
-      ${CARD_BACKS[mode] ? `<img class="deckimg" src="${CARD_BACKS[mode]}" alt="Card back">` : `<div class="deckback"><span>${suitDots()}</span></div>`}
-      <button class="btn primary big" id="begin">Begin</button>
-      <button class="btn ghost" id="cancel">Cancel</button>
-    </section>`;
-  document.getElementById('begin').onclick = () => { db.game.flipped = true; save(); Sfx.play('shuffle'); play.delay = 0.7; go('play'); };
-  document.getElementById('cancel').onclick = () => { db.game = null; save(); go(mode === 'classic' ? 'classic' : 'home'); };
+    <header class="top shead"><div><small>${MODES[mode].name}</small><h1>Shuffled</h1><p>Cut the deck. Begin.</p></div>
+      <div class="sfan" aria-hidden="true"><span style="color:${SUITS.U.color}">${SUITS.U.symbol}</span><span style="color:${SUITS.A.color}">${SUITS.A.symbol}</span><span style="color:${SUITS.G.color}">${SUITS.G.symbol}</span></div></header>
+    <section class="panel hlwrap"><div class="hlcard"><img src="${CARD_BACKS[mode]}" alt="Card back"><p class="muted small">${deckCount(ws)} cards ready</p></div>
+      <div class="hlside"><div class="wslbl">Your ${mode === 'classic' ? 'Classic' : 'Deck'} stats</div><div class="hlgrid">
+        <div><small>Best score</small><b>${n0(st.best)}</b></div><div><small>Best combo</small><b>${st.combo}</b></div>
+        <div><small>Clean decks</small><b>${st.clean}</b></div><div><small>Times played</small><b>${st.played}</b></div></div></div></section>
+    <section class="panel"><div class="wslbl">Quick settings</div>
+      <div class="qs">${chip('normal', 'Normal', !from && !custom)}${wsSets().map(x => chip(x.id, x.name, from && from.id === x.id && !custom)).join('')}${custom ? '<button class="on cus" data-qs="custom">Custom</button>' : ''}</div>
+      ${open ? '' : `<p class="muted small qsum">${esc(wsSummary(ws))}</p>`}
+      ${wsSets().length && !open ? '<p class="muted small qhint">Press and hold a saved setup to rename or delete it.</p>' : ''}</section>
+    ${open ? settingsPanel : `<button class="panel adjust" id="ws-open"><span><b>Adjust settings</b><small>Rest timer, suits, deck size, weight and more</small></span><i>›</i></button>`}
+    <button class="btn primary big" id="begin">Begin</button>
+    <button class="btn ghost" id="cancel">Cancel</button>
+    <div id="modal"></div>`;
+  document.getElementById('begin').onclick = () => {
+    db.game = newGame(mode, db.classicLb, render.ws, render.wsFrom); db.game.flipped = true; save();
+    Sfx.play('shuffle'); play.delay = 0.7; go('play');
+  };
+  document.getElementById('cancel').onclick = () => go(mode === 'classic' ? 'classic' : 'home');
+  const o = document.getElementById('ws-open'); if (o) o.onclick = () => { render.wsOpen = true; refreshSetup(); };
+  wireQsHold();
+}
+// Redraw the Shuffled screen without jumping back to the top.
+function refreshSetup() { const y = window.scrollY; setup(); window.scrollTo(0, y); }
+function setupClick(e) {
+  const q = e.target.closest('[data-qs]');
+  if (q) {
+    if (wireQsHold.fired) { wireQsHold.fired = false; return true; }
+    const id = q.dataset.qs;
+    if (id === 'normal') { render.ws = wsNorm(); render.wsFrom = null; }
+    else if (id !== 'custom' && wsSet(id)) { render.ws = wsNorm(wsSet(id).ws); render.wsFrom = id; }
+    refreshSetup(); return true;
+  }
+  const a = e.target.closest('[data-wsec]');
+  if (a) { render.wsSec = render.wsSec === a.dataset.wsec ? '' : a.dataset.wsec; refreshSetup(); return true; }
+  const b = e.target.closest('button[data-ws]');
+  if (b) { const k = b.dataset.ws, v = b.dataset.val; render.ws[k] = typeof WS_NORMAL[k] === 'number' ? +v : v; refreshSetup(); return true; }
+  const su = e.target.closest('[data-wsuit]');
+  if (su) {
+    const x = su.dataset.wsuit, cur = render.ws.suits;
+    if (cur.includes(x) && cur.length === 1) { toast(['Keep at least one suit in play']); return true; }
+    render.ws.suits = Object.keys(SUITS).filter(k => k === x ? !cur.includes(k) : cur.includes(k)).join('');
+    refreshSetup(); return true;
+  }
+  const w = e.target.closest('[data-wstep]');
+  if (w) {
+    const def = render.mode === 'classic' ? db.classicLb : (currentBaseline() || {}).lb;
+    const step = unitName() === 'kg' ? 1 : 2.5, cur = +showWt(render.ws.lb || def || 0);
+    const lb = Math.max(1, readWt(Math.max(step, cur + step * +w.dataset.wstep)));
+    render.ws.lb = Math.abs(lb - def) < 0.3 ? null : lb;
+    refreshSetup(); return true;
+  }
+  return false;
+}
+document.addEventListener('change', e => {
+  const i = e.target.closest('input[data-ws]'); if (!i || render.view !== 'setup') return;
+  render.ws[i.dataset.ws] = i.checked; refreshSetup();
+});
+// Press and hold a saved setup's chip to rename or delete it.
+function wireQsHold() {
+  $app.querySelectorAll('.qs [data-qs^="ws"]').forEach(b => {
+    let t = null;
+    const stop = () => { clearTimeout(t); t = null; };
+    b.addEventListener('pointerdown', () => { wireQsHold.fired = false; t = setTimeout(() => { wireQsHold.fired = true; wsManage(b.dataset.qs); }, 550); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  });
+}
+// Sheet for one saved setup: rename it or delete it. Used from the Shuffled screen and Settings > Workout.
+function wsManage(id, confirmDel) {
+  const x = wsSet(id), m = document.getElementById('modal'); if (!x || !m) return;
+  m.innerHTML = `<div class="modal"><div class="sheet">
+    ${confirmDel ? `<h2>Delete "${esc(x.name)}"?</h2><p class="muted small">It comes off your quick settings. Workouts you already played with it stay in your history.</p>
+      <button class="btn danger" id="wsm-del2">Yes, delete it</button><button class="btn ghost" id="wsm-close">Cancel</button>`
+    : `<h2>${esc(x.name)}</h2><p class="muted small">${esc(wsSummary(x.ws))}</p>
+      <form id="wsm-form"><label class="field"><span>Name</span><input class="email" name="n" maxlength="24" value="${esc(x.name)}" required></label>
+      <button class="btn primary" type="submit">Save name</button></form>
+      <button class="btn danger" id="wsm-del">Delete</button><button class="btn ghost" id="wsm-close">Close</button>`}</div></div>`;
+  const close = () => { m.innerHTML = ''; };
+  m.querySelector('#wsm-close').onclick = close;
+  m.querySelector('.modal').onclick = e => { if (e.target.classList.contains('modal')) close(); };
+  if (confirmDel) m.querySelector('#wsm-del2').onclick = () => {
+    deleteWsSet(id); if (render.wsFrom === id) render.wsFrom = null; close(); toast([`Deleted ${x.name}`]); render.view === 'setup' ? refreshSetup() : render();
+  };
+  else {
+    m.querySelector('#wsm-del').onclick = () => wsManage(id, true);
+    m.querySelector('#wsm-form').onsubmit = e => {
+      e.preventDefault(); const n = e.target.n.value.trim().slice(0, 24); if (!n) return;
+      saveWsSet(n, null, id); close(); toast(['Renamed']); render.view === 'setup' ? refreshSetup() : render();
+    };
+  }
 }
 
 function play() {
@@ -1097,15 +1300,18 @@ function play() {
   if (!g) return go('menu');
   if (!g.flipped) { g.flipped = true; save(); }
   if (g.deck.length === 0) { finishGame(g); return go('results'); }
+  if (g.restUntil && g.restUntil > Date.now()) return restView(g);
+  g.restUntil = 0;
+  const ws = wsNorm(g.ws), skipsLeft = ws.skips < 0 ? Infinity : Math.max(0, ws.skips - g.skips);
   const isRepeat = !!g.repeat;
   const id = isRepeat ? g.repeat : g.deck[0];
   const c = cardInfo(id, g.mode);
-  const lab = cardLabel(id, g.baseline, g.doubleNext && !isRepeat, g.mode);
+  const lab = cardLabel(id, g.baseline, g.doubleNext && !isRepeat, g.mode, ws.pct);
   const left = g.deck.length - 1;
   // Timed cards (planks, wall sit, farmer's hold) get a countdown timer, in the style picked in Settings.
   const secs = c.type && c.type.startsWith('sec') ? parseInt(lab.main, 10) : 0;
   $app.innerHTML = `
-    <div class="scorebar"><div><b>${g.points}</b><small>points</small></div><div><b>${g.done.length}</b><small>of 52 done</small></div><div><b>${left}</b><small>left</small></div></div>
+    ${scorebar(g, left)}
     ${g.doubleNext && !isRepeat ? `<p class="banner dd">Double Down! Reps and points are doubled on this card.</p>` : ''}
     ${isRepeat ? `<p class="banner dd">Double Down was the last card. Do another set of this card.</p>` : ''}
     <div class="card flip${secs && timerPref().style === 'integrated' ? ' timed' : ''}${!pref().howTo && id[0] !== 'W' ? ' nohow' : ''}">
@@ -1117,7 +1323,7 @@ function play() {
     <div class="actions">
       <button class="btn primary big" id="done">${id === 'W2' && !isRepeat ? 'Got it, flip next card' : 'Done, next card'}</button>
       <div class="two">
-        <button class="btn ghost" id="skip">Skip</button>
+        <button class="btn ghost" id="skip"${skipsLeft ? '' : ' disabled'}>${!skipsLeft ? (ws.skips === 0 ? 'No skips' : 'No skips left') : skipsLeft < Infinity ? `Skip (${skipsLeft} left)` : 'Skip'}</button>
         <button class="btn ghost" id="end">End workout</button>
       </div>
     </div>
@@ -1125,14 +1331,21 @@ function play() {
   if (secs) Timer.wire(secs, c);
   // A new card on screen: flip sound, or the wildcard sound. play.delay lets a bonus/skip/shuffle sound go first.
   const key = `${g.done.length}-${g.skips}-${g.deck.length}-${id}`;
-  if (play.key !== key) { play.key = key; Sfx.play(id[0] === 'W' && !isRepeat ? 'wild' : 'flip', play.delay || 0); }
+  const fresh = play.key !== key;
+  if (fresh) { play.key = key; Sfx.play(id[0] === 'W' && !isRepeat ? 'wild' : 'flip', play.delay || 0); }
   play.delay = 0;
+  // Auto-start timed cards (Adjust settings): the countdown starts as soon as the card is up.
+  if (fresh && secs && ws.auto) Timer.start(secs, c);
   document.getElementById('done').onclick = () => {
-    Timer.stop(); const n = g.log.length, t = completeCurrent(g); save();
+    const wasW2 = id === 'W2' && !isRepeat;
+    Timer.stop(); const n = g.log.length, t = completeCurrent(g);
+    // Rest timer between cards (not after Double Down, which is just an instruction, and not after the last card).
+    if (ws.rest && !wasW2 && g.deck.length) g.restUntil = Date.now() + ws.rest * 1000;
+    save();
     if (g.log.slice(n).some(l => l.bonus)) { Sfx.play('bonus'); Sfx.buzz('bonus', [60, 40, 90]); play.delay = 0.45; }
     toast(t); render();
   };
-  document.getElementById('skip').onclick = () => { const t = skipCurrent(g); save(); Sfx.play('skip'); play.delay = 0.25; toast(t.length ? t : ['Skipped. Card moved to the bottom']); render(); };
+  document.getElementById('skip').onclick = () => { if (!skipsLeft) return; const t = skipCurrent(g); save(); Sfx.play('skip'); play.delay = 0.25; toast(t.length ? t : ['Skipped. Card moved to the bottom']); render(); };
   document.getElementById('end').onclick = () => {
     document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
       <h2>End workout?</h2><p>Did you finish the card that's showing (${esc(c.name)})?</p>
@@ -1141,6 +1354,45 @@ function play() {
       <button class="btn ghost" id="keep">Keep playing</button></div></div>`;
     document.getElementById('yes').onclick = () => { completeCurrent(g); finishGame(g); go('results'); };
     document.getElementById('no').onclick = () => { finishGame(g); go('results'); };
+    document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };
+  };
+}
+
+const scorebar = (g, left) => `<div class="scorebar"><div><b>${g.points}</b><small>points</small></div><div><b>${g.done.length}</b><small>of ${g.total || 52} done</small></div><div><b>${left}</b><small>left</small></div></div>`;
+// Rest between cards (Adjust settings > Rest timer). Counts down, chimes if asked, then flips the next card. Tap to skip.
+const Rest = { iv: null, stop() { clearInterval(Rest.iv); Rest.iv = null; } };
+function restView(g) {
+  const ws = wsNorm(g.ws), total = ws.rest || 1;
+  $app.innerHTML = `
+    ${scorebar(g, g.deck.length)}
+    <section class="restbox"><small>Rest</small>
+      <div class="dial">${Timer.ring(220, 1, 10)}<b id="rest-n"></b></div>
+      <p>Next card coming up</p></section>
+    <div class="actions">
+      <button class="btn primary big" id="rest-skip">Skip rest</button>
+      <div class="two"><button class="btn ghost" id="rest-add">+15 sec</button><button class="btn ghost" id="end">End workout</button></div>
+    </div>
+    <div id="modal"></div>`;
+  const tick = () => {
+    const ms = g.restUntil - Date.now(), n = document.getElementById('rest-n'), arc = $app.querySelector('.restbox .arc');
+    if (!n) return Rest.stop();
+    if (ms <= 0) {
+      Rest.stop(); g.restUntil = 0; save();
+      if (ws.chime) { Sfx.play('rest'); Sfx.buzz('zero', [150, 80, 150]); play.delay = 0.5; }
+      return render();
+    }
+    n.textContent = Timer.fmt(Math.ceil(ms / 1000));
+    if (arc) arc.style.strokeDashoffset = arc.dataset.c * (1 - Math.min(1, ms / (total * 1000)));
+  };
+  Rest.stop(); Rest.iv = setInterval(tick, 200); tick();
+  document.getElementById('rest-skip').onclick = () => { Rest.stop(); g.restUntil = 0; save(); render(); };
+  document.getElementById('rest-add').onclick = () => { g.restUntil += 15000; save(); tick(); };
+  document.getElementById('end').onclick = () => {
+    document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
+      <h2>End workout?</h2><p>Your last card already counted.</p>
+      <button class="btn primary" id="yes">End workout</button>
+      <button class="btn ghost" id="keep">Keep going</button></div></div>`;
+    document.getElementById('yes').onclick = () => { Rest.stop(); finishGame(g); go('results'); };
     document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };
   };
 }
@@ -1245,15 +1497,42 @@ function results() {
   if (!r) return go('menu');
   const bonus = r.log.filter(l => l.bonus && l.pts !== 0);
   $app.innerHTML = `
-    <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1><p class="muted">${modeName(r)}</p></header>
+    <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1><p class="muted">${modeName(r)}${wsTags(r.ws).length ? ` · ${esc(wsTags(r.ws).join(' · '))}` : ''}</p></header>
     <section class="panel center">
       <div class="bigscore"><b>${r.points}</b><span>points</span></div>
-      <div class="bigscore small"><b>${r.cards} / 52</b><span>cards completed</span></div>
+      <div class="bigscore small"><b>${r.cards} / ${r.total || 52}</b><span>cards completed</span></div>
       ${r.skips ? `<p class="muted">${r.skips} skip${r.skips > 1 ? 's' : ''}</p>` : ''}
     </section>
     ${bonus.length ? `<section class="panel"><h2>Bonuses and penalties</h2>${bonus.map(l => `<div class="row"><span>${esc(l.note)}</span><b>${l.pts > 0 ? '+' : ''}${l.pts}</b></div>`).join('')}</section>` : ''}
-    <section class="panel"><button class="btn primary big" data-go="menu">Main menu</button></section>`;
+    <section class="panel"><button class="btn primary big" data-go="menu">Main menu</button></section>
+    <div id="modal"></div>`;
   render.view = null;
+  if (r.ask && signedIn) askSaveSheet(r);
+}
+// After a workout with changed settings: save them as a named quick setting, or update the saved setup they came from.
+function askSaveSheet(r, asNew) {
+  const m = document.getElementById('modal'); if (!m) return;
+  const from = r.ws && db.game == null && r.wsFrom ? wsSet(r.wsFrom) : null;
+  const done = msg => { r.ask = null; save(); m.innerHTML = ''; if (msg) toast([msg]); };
+  const pills = wsTags(r.ws).concat(r.ws.rest ? [`Rest ${r.ws.rest}s`] : [], r.ws.rest && r.ws.chime ? ['Chime on'] : [], r.ws.auto ? ['Auto-start'] : []);
+  if (r.ask === 'update' && from && !asNew) {
+    m.innerHTML = `<div class="modal"><div class="sheet wsheet"><h2>You changed "${esc(from.name)}"</h2>
+      <p class="muted small center">Keep these changes for next time?</p><div class="wpills">${pills.map(x => `<span>${esc(x)}</span>`).join('')}</div>
+      <button class="btn primary" id="as-up">Update "${esc(from.name)}"</button><button class="btn" id="as-new">Save as a new one</button><button class="btn ghost" id="as-no">Keep it as it was</button></div></div>`;
+    m.querySelector('#as-up').onclick = () => { saveWsSet(null, r.ws, from.id); done(`Updated ${from.name}`); };
+    m.querySelector('#as-new').onclick = () => askSaveSheet(r, true);
+    m.querySelector('#as-no').onclick = () => done();
+    return;
+  }
+  const guess = (wsTags(r.ws).slice(0, 2).join(' · ') || (r.ws.rest ? `Rest ${r.ws.rest}s` : 'My setup')).slice(0, 24);
+  m.innerHTML = `<div class="modal"><div class="sheet wsheet"><h2>Save these settings?</h2>
+    <p class="muted small center">You changed the settings for this workout. Save them to use again with one tap.</p>
+    <div class="wpills">${pills.map(x => `<span>${esc(x)}</span>`).join('')}</div>
+    <form id="as-form"><label class="field"><span>Name</span><input class="email" name="n" maxlength="24" value="${esc(guess)}" required></label>
+    <button class="btn primary" type="submit">Save to quick settings</button></form>
+    <button class="btn ghost" id="as-no">No thanks</button></div></div>`;
+  m.querySelector('#as-form').onsubmit = e => { e.preventDefault(); const n = e.target.n.value.trim().slice(0, 24); if (!n) return; saveWsSet(n, r.ws); done(`Saved ${n} to quick settings`); };
+  m.querySelector('#as-no').onclick = () => done();
 }
 
 // ---------- One workout's page ("Laid-out Hand"): the cards you played fanned out, stat tiles, then play by play ----------
@@ -1280,7 +1559,7 @@ function hand() {
     + extras.map(a => `<div class="row hp-row">${addLine(a)}</div>`).join('');
   $app.innerHTML = `
     <header class="top">${backTo('mydeck', 'MyDeck')}<div class="orn"><i></i><b>✦</b><h1>${MON[d.getMonth()]} ${d.getDate()}</h1><b>✦</b><i></i></div>
-      <p class="hp-sub">${modeName(h)} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p></header>
+      <p class="hp-sub">${modeName(h)}${wsTags(h.ws).length ? ` · ${esc(wsTags(h.ws).join(' · '))}` : ''} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p></header>
     ${n ? `<div class="hp-fan">${fan}</div>` : ''}
     <div class="hp-tiles"><div><b>${n0(h.points)}</b><small>Points</small></div><div><b>${h.cards}</b><small>Cards</small></div><div><b>${h.skips || 0}</b><small>Skips</small></div><div><b>${bestRunOf(h)}</b><small>Best combo</small></div></div>
     <section class="panel"><h2>Play by play</h2>${rows || '<p class="muted small">Card-by-card detail is only kept for your 50 most recent workouts.</p>'}</section>`;
@@ -1367,6 +1646,8 @@ document.addEventListener('click', e => {
     db.history = []; db.clearedAt = new Date().toISOString(); render.confirmClear = false; save(); render(); toast(['History cleared']); return;
   }
   const ts = e.target.closest('[data-timer-style]'); if (ts) { setTimerPref('style', ts.dataset.timerStyle); return; }
+  if (render.view === 'setup' && setupClick(e)) return;
+  const wm = e.target.closest('[data-wsm]'); if (wm) { wsManage(wm.dataset.wsm); return; }
   const sp = e.target.closest('[data-set]'); if (sp && !dealing) { openSetPage(sp.dataset.set); return; }
   const pv = e.target.closest('button[data-pref]');
   if (pv) { setPref(pv.dataset.pref, pv.dataset.val); [...pv.parentNode.children].forEach(b => b.classList.toggle('on', b === pv)); return; }
