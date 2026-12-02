@@ -334,17 +334,26 @@ function mydeck() {
     <section class="panel"><h2>Baseline progress</h2>
       ${b ? `<p class="muted small sub">${bs.length > 1 ? `Since your first test (${new Date(first.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })})` : 'Your first test. Changes show after your next one.'}</p>
         <div class="prog">${moves.map(([l, k]) => `<div><small>${l}</small><b>${b[k]}</b>${k === 'curl' ? `<em>@${b.lb}lbs</em>` : ''}${delta(k)}</div>`).join('')}</div>
-        ${bs.length > 1 && !render.confirmBase ? `<button class="linkbtn" id="base-keep">Keep only latest baseline ›</button>` : ''}
-        ${render.confirmBase ? `<div class="confirm"><h2>Keep only your latest baseline?</h2>
-          <p class="small">This deletes ${bs.length - 1} older baseline${bs.length === 2 ? '' : 's'} and keeps the one from ${fmtDate(b.date)}. Your progress will count from that test. This can't be undone.</p>
-          <button class="btn danger" id="base-yes">Yes, delete older baselines</button><button class="btn ghost" id="base-no">Cancel</button></div>` : ''}
         <button class="due" data-go="baseline"><span>${left > 0 ? `Retest due in ${left} day${left === 1 ? '' : 's'}` : 'Retest due now'}</span><span>›</span></button>`
       : '<p class="muted small">No baseline yet. You take it the first time you play The Deck.</p>'}</section>
     ${render.confirmClear ? `<section class="panel confirm"><h2>Are you sure?</h2>
         <p class="small">This deletes all ${h.length} workout${h.length === 1 ? '' : 's'} and resets your career stats. Your baselines are kept. This can't be undone.</p>
         <button class="btn danger" id="clear-yes">Yes, delete all workouts</button><button class="btn ghost" id="clear-no">Cancel</button></section>`
+    : render.baseDel === 'choose' ? `<section class="panel confirm"><h2>Delete baseline</h2>
+        <p class="small">Choose what to delete.</p>
+        <button class="btn danger" id="base-prev"${bs.length > 1 ? '' : ' disabled'}>Delete previous baselines</button>
+        <p class="muted small">${bs.length > 1 ? `Keeps your current baseline from ${fmtDate(b.date)}.` : 'You only have one baseline, so there are no previous ones.'}</p>
+        <button class="btn danger" id="base-all">Delete all baseline data</button>
+        <p class="muted small">Includes your current baseline. The Deck will ask for a new baseline test.</p>
+        <button class="btn ghost" id="base-no">Cancel</button></section>`
+    : render.baseDel ? `<section class="panel confirm"><h2>Are you sure?</h2>
+        <p class="small">${render.baseDel === 'prev'
+          ? `This deletes ${bs.length - 1} previous baseline${bs.length === 2 ? '' : 's'} and keeps your current one from ${fmtDate(b.date)}. Your progress will count from that test.`
+          : `This deletes all ${bs.length} baseline${bs.length === 1 ? '' : 's'}, including your current one. You'll take a new baseline test before your next game of The Deck.`} Your workouts are kept. This can't be undone.</p>
+        <button class="btn danger" id="base-yes">${render.baseDel === 'prev' ? 'Yes, delete previous baselines' : 'Yes, delete all baselines'}</button><button class="btn ghost" id="base-no">Cancel</button></section>`
     : `<div class="tilepair"><button class="tile2 danger" id="clear-hist"${h.length ? '' : ' disabled'}><b>Clear history</b><small>${h.length ? 'Delete all workouts' : 'No workouts to clear'}</small></button>
-        <div class="tile2 soon"><b>Customize</b><small>Coming later</small></div></div>`}`;
+        <button class="tile2 danger" id="base-del"${bs.length ? '' : ' disabled'}><b>Delete baseline</b><small>${bs.length ? 'Remove baseline data' : 'No baselines to delete'}</small></button></div>
+      <div class="tile2 soon wide"><b>Customize</b><small>Coming later</small></div>`}`;
 }
 
 function settings() {
@@ -990,15 +999,18 @@ async function dealToFlip(card) {
 
 document.addEventListener('click', e => {
   const pc = e.target.closest('#pcard'); if (pc) { pc.classList.toggle('flipped'); return; }
-  if (e.target.closest('#clear-hist')) { render.confirmClear = true; render(); return; }
+  if (e.target.closest('#clear-hist')) { render.confirmClear = true; render.baseDel = null; render(); return; }
   if (e.target.closest('#clear-no')) { render.confirmClear = false; render(); return; }
-  if (e.target.closest('#base-keep')) { render.confirmBase = true; render(); return; }
-  if (e.target.closest('#base-no')) { render.confirmBase = false; render(); return; }
+  if (e.target.closest('#base-del')) { render.baseDel = 'choose'; render(); return; }
+  if (e.target.closest('#base-prev')) { render.baseDel = 'prev'; render(); return; }
+  if (e.target.closest('#base-all')) { render.baseDel = 'all'; render(); return; }
+  if (e.target.closest('#base-no')) { render.baseDel = null; render(); return; }
   if (e.target.closest('#base-yes')) {
-    // Remember the cutoff so syncing doesn't bring older baselines back from other devices.
-    const latest = currentBaseline();
-    if (latest) { db.baselinesFrom = latest.date; db.baselines = db.baselines.filter(x => x.date >= latest.date); }
-    render.confirmBase = false; save(); render(); toast(['Older baselines deleted']); return;
+    // Remember a cutoff so syncing doesn't bring deleted baselines back from other devices.
+    const all = render.baseDel === 'all', latest = currentBaseline();
+    db.baselinesFrom = all ? new Date().toISOString() : latest.date;
+    db.baselines = all ? [] : db.baselines.filter(x => x.date >= latest.date);
+    render.baseDel = null; save(); render(); toast([all ? 'All baselines deleted' : 'Previous baselines deleted']); return;
   }
   if (e.target.closest('#clear-yes')) {
     // Remember when history was cleared so syncing doesn't bring old workouts back from other devices.
