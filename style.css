@@ -339,3 +339,47 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .ti { width: 1em; height: 1em; flex: none; }
 .tbtn, .tstart, .tfull button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 .tstart { display: flex; }
+
+/* ---------- Settings: same-size category rows and their pages ---------- */
+.cat { display: flex; align-items: center; gap: 14px; width: 100%; height: 76px; box-sizing: border-box; margin: 10px 0; padding: 0 14px; border: 0; text-align: left;
+  font: inherit; color: var(--ink); background: var(--panel); border-radius: 18px; box-shadow: 0 6px 18px rgba(0,0,0,.28); cursor: pointer; }
+.cat:active { transform: scale(.98); }
+.cat:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.cat .ic { flex: none; width: 44px; height: 44px; border-radius: 12px; background: var(--ink); color: var(--gold); display: grid; place-items: center; }
+.cat .tx { flex: 1; min-width: 0; }
+.cat b { display: block; font: 700 18px Georgia, serif; }
+.cat small { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cat i { flex: none; font-style: normal; color: var(--gold-dark); font-size: 26px; }
+.panel h2 + .switch, .panel > .switch:first-child, .adv h3 + .switch { margin-top: 4px; padding-top: 4px; border-top: 0; }
+.switch span small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.switch.off { opacity: .45; cursor: default; }
+.switch.static { cursor: default; }
+.seg.seg3 { grid-template-columns: 1fr 1fr 1fr; }
+.seg.mini { flex: none; width: 120px; margin: 0; }
+.seg.mini button { padding: 7px; }
+.adv h3 { margin: 14px 0 0; font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
+.adv h3:first-child { margin-top: 0; }
+.note2 { margin: 14px 0 0; font-style: italic; }
+.linkrow { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 12px 0; border: 0; border-top: 1px solid var(--line);
+  background: none; font: inherit; font-weight: 600; color: var(--ink); text-align: left; cursor: pointer; }
+.linkrow:first-child { border-top: 0; padding-top: 2px; }
+.linkrow small { display: block; color: var(--muted); font-weight: 400; font-size: 13px; margin-top: 2px; }
+.linkrow i { font-style: normal; color: var(--gold-dark); font-size: 22px; }
+.rules p, .rules li { font-size: 15px; line-height: 1.45; }
+.rules p { margin: 6px 0; }
+.rules ul { margin: 6px 0; padding-left: 20px; }
+.rules li { margin: 4px 0; }
+textarea.fb { resize: vertical; min-height: 140px; margin-bottom: 10px; display: block; box-sizing: border-box; }
+.menutag.retest { border: 0; background: var(--gold); color: var(--ink); font: 700 12px system-ui, sans-serif; letter-spacing: 2px; padding: 6px 12px 6px 14px;
+  border-radius: 999px; margin-top: 2px; cursor: pointer; box-shadow: 0 2px 0 var(--gold-dark); }
+/* Settings > Workout > Show how-to text: off covers the printed how-to line on suit cards. */
+.card.nohow::after { content: ''; position: absolute; left: 9%; right: 9%; top: 70.6%; height: 9%; background: #fefdf9; pointer-events: none; }
+/* Settings > Display > Text size: scales the whole app. The card's height limit is divided back out so it still fits the screen. */
+:root { --z: 1; }
+html[data-text="s"] { --z: .9; }
+html[data-text="l"] { --z: 1.15; }
+html[data-text="s"] #app, html[data-text="l"] #app, html[data-text="s"] .toast, html[data-text="l"] .toast { zoom: var(--z); }
+html[data-text="s"] .card, html[data-text="l"] .card { width: min(100%, 420px, calc((100svh / var(--z) - 290px) * 0.714)); }
+html[data-text="s"] .card.timed, html[data-text="l"] .card.timed { width: min(100%, 420px, calc((100svh / var(--z) - 366px) * 0.714)); }
+/* Settings > Display > Animations off. */
+html.nomotion #app * { animation: none !important; transition: none !important; }
