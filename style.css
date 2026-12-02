@@ -335,3 +335,7 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .switch i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .2s; }
 .switch input:checked + i { background: var(--gold); }
 .switch input:checked + i::after { transform: translateX(18px); }
+
+.ti { width: 1em; height: 1em; flex: none; }
+.tbtn, .tstart, .tfull button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.tstart { display: flex; }

@@ -907,6 +907,14 @@ function play() {
 }
 
 // ---------- Countdown timer for timed cards: "integrated" (a strip under the card) or "full" (fills the screen) ----------
+// Small line icons for the timer buttons, all drawn the same size as the button text.
+const TI = {
+  play: '<svg class="ti" viewBox="0 0 16 16"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"/></svg>',
+  pause: '<svg class="ti" viewBox="0 0 16 16"><rect x="4" y="3" width="2.6" height="10" rx=".8" fill="currentColor"/><rect x="9.4" y="3" width="2.6" height="10" rx=".8" fill="currentColor"/></svg>',
+  stop: '<svg class="ti" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  again: '<svg class="ti" viewBox="0 0 16 16"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3 2.2v3.4h3.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  clock: '<svg class="ti" viewBox="0 0 16 16"><circle cx="8" cy="9" r="5.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 6.4V9l1.8 1.2M6.4 1.8h3.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+};
 const Timer = {
   t: null, ctx: null, lock: null,
   ring(sz, frac, stroke) { const r = (sz - stroke) / 2, c = 2 * Math.PI * r;
@@ -914,8 +922,8 @@ const Timer = {
       <circle class="arc" cx="${sz / 2}" cy="${sz / 2}" r="${r}" fill="none" stroke="#c8a24a" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - frac)}" transform="rotate(-90 ${sz / 2} ${sz / 2})" data-c="${c}"/></svg>`; },
   fmt: s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
   markup(secs, c) {
-    if (timerPref().style === 'integrated') return `<div class="tstrip" id="tstrip">${Timer.ring(56, 1, 6)}<div class="tx"><b>${Timer.fmt(secs)}</b><small>${c.type === 'secSide' ? 'Each side' : 'Timer'}</small></div><button class="tbtn" id="tgo">▶ Start</button></div>`;
-    return `<button class="tstart" id="tgo">⏱ Start ${secs} sec timer</button>`;
+    if (timerPref().style === 'integrated') return `<div class="tstrip" id="tstrip">${Timer.ring(56, 1, 6)}<div class="tx"><b>${Timer.fmt(secs)}</b><small>${c.type === 'secSide' ? 'Each side' : 'Timer'}</small></div><button class="tbtn" id="tgo">${TI.play}Start</button></div>`;
+    return `<button class="tstart" id="tgo">${TI.clock}Start ${secs} sec timer</button>`;
   },
   wire(secs, c) { document.getElementById('tgo').onclick = () => Timer.start(secs, c); },
   // Sounds: a short tick for 3-2-1 and a triple beep at the end. The audio is unlocked by the Start tap (needed on iPhone).
@@ -964,17 +972,17 @@ const Timer = {
   },
   buttons() {
     const T = Timer.t; if (!T) return;
-    const again = T.c.type === 'secSide' ? '↺ Other side' : '↺ Again';
+    const again = TI.again + (T.c.type === 'secSide' ? 'Other side' : 'Again');
     if (T.full) {
       const row = Timer.el('.brow');
       row.innerHTML = T.phase === 'done' ? `<button class="ghost" data-t="again">${again}</button><button data-t="next">Done, next card</button>`
-        : T.phase === 'lead' ? `<button class="ghost" data-t="close">✕ Cancel</button>`
-        : `<button class="ghost" data-t="pause">${T.paused ? '▶ Resume' : '❚❚ Pause'}</button><button class="ghost" data-t="close">✕ Stop</button>`;
+        : T.phase === 'lead' ? `<button class="ghost" data-t="close">${TI.stop}Cancel</button>`
+        : `<button class="ghost" data-t="pause">${T.paused ? TI.play + 'Resume' : TI.pause + 'Pause'}</button><button class="ghost" data-t="close">${TI.stop}Stop</button>`;
       row.onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; Timer.act(b.dataset.t); };
     } else {
       const b = document.getElementById('tgo');
       b.className = 'tbtn' + (T.phase === 'run' ? ' ghost' : '');
-      b.textContent = T.phase === 'done' ? again : T.phase === 'lead' ? '✕ Cancel' : T.paused ? '▶ Resume' : '❚❚ Pause';
+      b.innerHTML = T.phase === 'done' ? again : T.phase === 'lead' ? TI.stop + 'Cancel' : T.paused ? TI.play + 'Resume' : TI.pause + 'Pause';
       b.onclick = () => Timer.act(T.phase === 'done' ? 'again' : T.phase === 'lead' ? 'reset' : 'pause');
     }
   },
