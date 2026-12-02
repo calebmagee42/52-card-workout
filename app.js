@@ -152,6 +152,9 @@ function newGame(mode, lb, ws, wsFrom) {
   };
 }
 
+// Points follow the rep intensity (Adjust settings): 125% reps = 125% points, rounded to the nearest point.
+const P = (g, v) => Math.round(v * ((g.ws && g.ws.pct) || 100) / 100);
+
 function suitBonus(seq) {
   const tail = (test) => { let k = 1; for (let i = seq.length - 1; i > 0 && test(seq[i - 1], seq[i]); i--) k++; return k; };
   const sameSuit = (a, b) => a.suit === b.suit;
@@ -169,9 +172,9 @@ function completeCurrent(g) {
   const toasts = [];
   if (g.repeat) {
     // Repeat set after a last-card Double Down: scores the card's points again.
-    const c = cardInfo(g.repeat, g.mode);
-    g.points += c.value; g.log.push({ id: 'W2', pts: c.value, note: `Repeat set of ${c.name}` });
-    toasts.push(`+${c.value} repeat set`);
+    const c = cardInfo(g.repeat, g.mode), v = P(g, c.value);
+    g.points += v; g.log.push({ id: 'W2', pts: v, note: `Repeat set of ${c.name}` });
+    toasts.push(`+${v} repeat set`);
     g.deck.shift(); g.repeat = null;
     checkClean(g, toasts);
     return toasts;
@@ -191,14 +194,14 @@ function completeCurrent(g) {
     return toasts;
   }
   const doubled = g.doubleNext; g.doubleNext = false;
-  const pts = c.value * (doubled ? 2 : 1);
+  const pts = P(g, c.value * (doubled ? 2 : 1));
   g.points += pts; g.done.push(id); g.lastDone = id;
   g.log.push({ id, pts, note: doubled ? 'Doubled' : '' });
   if (doubled) toasts.push(`Doubled! +${pts}`);
   if (!c.wild) {
     g.seq.push(c);
     const b = suitBonus(g.seq);
-    if (b.pts) { g.points += b.pts; g.log.push({ id, pts: b.pts, note: b.note, bonus: true }); toasts.push(`${b.note}! +${b.pts}`); }
+    if (b.pts) { const v = P(g, b.pts); g.points += v; g.log.push({ id, pts: v, note: b.note, bonus: true }); toasts.push(`${b.note}! +${v}`); }
   }
   checkClean(g, toasts);
   return toasts;
@@ -206,8 +209,8 @@ function completeCurrent(g) {
 
 function checkClean(g, toasts) {
   if (!g.cleanGiven && g.skips === 0 && g.done.length === (g.total || 52) && !g.repeat) {
-    g.cleanGiven = true; g.points += 50;
-    g.log.push({ id: 'CLEAN', pts: 50, note: 'Clean deck', bonus: true }); toasts.push('Clean deck! +50');
+    const v = P(g, 50); g.cleanGiven = true; g.points += v;
+    g.log.push({ id: 'CLEAN', pts: v, note: 'Clean deck', bonus: true }); toasts.push(`Clean deck! +${v}`);
   }
 }
 
@@ -221,7 +224,7 @@ function skipCurrent(g) {
   g.skipChain.push(c.value);
   let pts = 0, note = 'Skipped, moved to bottom';
   if (g.skipChain.length >= 2) {
-    const total = Math.ceil(g.skipChain.reduce((a, v) => a + v, 0) / 2);
+    const total = P(g, Math.ceil(g.skipChain.reduce((a, v) => a + v, 0) / 2));
     pts = -(total - g.chainPenalty); g.chainPenalty = total;
     note = `Skip chain of ${g.skipChain.length}`;
     g.log.push({ id, pts, note, bonus: true });
@@ -1197,7 +1200,7 @@ function setup() {
     ${sec('challenge', 'Challenge', `${showWt(lbNow || 0)} ${unitName()} · ${ws.pct}% reps · ${ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : ws.skips + ' skips'}`,
       `<div class="switch static"><span>Dumbbell weight<small>${ws.lb ? `Usually ${showWt(defLb)} ${unitName()}` : mode === 'classic' ? 'The weight you picked for this workout' : 'Your baseline weight'}</small></span>
         <div class="wstep"><button data-wstep="-1" aria-label="Lighter">−</button><b>${showWt(lbNow || 0)} ${unitName()}</b><button data-wstep="1" aria-label="Heavier">+</button></div></div>`
-      + row('Rep intensity', seg('pct', [[75, '75%'], [100, '100%'], [125, '125%']], 'seg3'), 'points stay the same')
+      + row('Rep intensity', seg('pct', [[75, '75%'], [100, '100%'], [125, '125%']], 'seg3'), 'points scale too')
       + row('Skip limit', seg('skips', [[-1, 'Unlimited'], [3, '3'], [0, 'None']], 'seg3')))}
     ${tags.length ? `<p class="wstagnote">This hand will be tagged <b>${esc(tags.join(' · '))}</b> in your history.</p>` : ''}
     ${custom || from ? '<button class="wsreset" data-qs="normal">Back to Normal</button>' : ''}</section>`;
