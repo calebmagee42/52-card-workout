@@ -951,7 +951,7 @@ async function handOpen(card) {
     $app.querySelectorAll(MYDECK_PARTS).forEach(e => anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 240 }));
     await anim(fl, [{ transform: 'none' }, { transform: 'translateY(-14px) scale(1.06)' }], { duration: 180 });
     go('hand');
-    const parts = [...$app.querySelectorAll('.top,.hp-tiles,.panel')], f = $app.querySelector('.hp-fan');
+    const parts = [...$app.querySelectorAll('.top,.hp-tiles,.panel,.hand-del')], f = $app.querySelector('.hp-fan');
     parts.forEach(e => e.style.opacity = 0);
     if (f) {
       const cs = [...f.children], tf = cs.map(c => c.style.transform); f.style.visibility = 'hidden';
@@ -972,7 +972,7 @@ async function handClose() {
   let fl;
   try {
     window.scrollTo(0, 0);
-    const f = $app.querySelector('.hp-fan'), parts = [...$app.querySelectorAll('.top,.hp-tiles,.panel')];
+    const f = $app.querySelector('.hp-fan'), parts = [...$app.querySelectorAll('.top,.hp-tiles,.panel,.hand-del')];
     parts.forEach(e => anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 220 }));
     let pile = null;
     if (f) {
@@ -1565,8 +1565,13 @@ function hand() {
       <p class="hp-sub">${modeName(h)}${wsTags(h.ws).length ? ` · ${esc(wsTags(h.ws).join(' · '))}` : ''} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p></header>
     ${n ? `<div class="hp-fan">${fan}</div>` : ''}
     <div class="hp-tiles"><div><b>${n0(h.points)}</b><small>Points</small></div><div><b>${h.cards}</b><small>Cards</small></div><div><b>${h.skips || 0}</b><small>Skips</small></div><div><b>${bestRunOf(h)}</b><small>Best combo</small></div></div>
-    <section class="panel"><h2>Play by play</h2>${rows || '<p class="muted small">Card-by-card detail is only kept for your 50 most recent workouts.</p>'}</section>`;
+    <section class="panel"><h2>Play by play</h2>${rows || '<p class="muted small">Card-by-card detail is only kept for your 50 most recent workouts.</p>'}</section>
+    ${render.confirmDelHand ? `<section class="panel confirm" id="hand-del-panel"><h2>Delete this workout?</h2>
+        <p class="small">This removes the ${MON[d.getMonth()]} ${d.getDate()} workout (${n0(h.points)} points, ${h.cards} cards) from your history and career stats. This can't be undone.</p>
+        <button class="btn danger" id="hand-del-yes">Yes, delete workout</button><button class="btn ghost" id="hand-del-no">Cancel</button></section>`
+      : `<button class="tile2 danger hand-del" id="hand-del"><b>Delete this workout</b><small>Remove it from your history</small></button>`}`;
   requestAnimationFrame(centerFan);
+  if (render.confirmDelHand) requestAnimationFrame(() => { const p = document.getElementById('hand-del-panel'); if (p) p.scrollIntoView({ block: 'center' }); });
 }
 // Centre the fanned hand in the open space between the title and the stat tiles.
 function centerFan() {
@@ -1644,6 +1649,15 @@ document.addEventListener('click', e => {
     db.baselines = all ? [] : db.baselines.filter(x => x.date >= latest.date);
     render.baseDel = null; save(); render(); toast([all ? 'All baselines deleted' : 'Previous baselines deleted']); return;
   }
+  if (e.target.closest('#hand-del')) { render.confirmDelHand = true; render(); return; }
+  if (e.target.closest('#hand-del-no')) { render.confirmDelHand = false; render(); return; }
+  if (e.target.closest('#hand-del-yes')) {
+    // Remember the deleted workout so syncing doesn't bring it back from other devices.
+    const date = render.handDate;
+    db.history = db.history.filter(x => x.date !== date);
+    db.deletedWorkouts = [...new Set([...(db.deletedWorkouts || []), date])];
+    render.confirmDelHand = false; save(); go('mydeck'); toast(['Workout deleted']); return;
+  }
   if (e.target.closest('#clear-yes')) {
     // Remember when history was cleared so syncing doesn't bring old workouts back from other devices.
     db.history = []; db.clearedAt = new Date().toISOString(); render.confirmClear = false; save(); render(); toast(['History cleared']); return;
@@ -1661,7 +1675,7 @@ document.addEventListener('click', e => {
   if (e.target.id === 'timer-lead') { setTimerPref('leadIn', e.target.checked); return; }
   const t = e.target.closest('[data-go]');
   if (!t || dealing) return;
-  if (t.dataset.go === 'hand') render.handDate = t.dataset.date;
+  if (t.dataset.go === 'hand') { render.handDate = t.dataset.date; render.confirmDelHand = false; }
   const motion = motionOn();
   if (motion && t.classList.contains('flipcard')) dealToFlip(t);
   else if (motion && render.view === 'flip' && t.dataset.go === 'menu') dropToMenu();
