@@ -40,6 +40,8 @@
   var signedIn = false;
   try { signedIn = !!localStorage.getItem('sb-bpobcolqbylzzksktktk-auth-token'); } catch (e) {}
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Settings > Display > Animations off skips the intro animation too.
+  try { var saved = JSON.parse(localStorage.getItem('the-deck-v1')); if (signedIn && saved && saved.prefs && saved.prefs.app && saved.prefs.app.motion === false) reduce = true; } catch (e) {}
   // Centre the logo in the space above the sheet, shrinking it when a tall sheet (the sign-up form) leaves less room.
   function place() {
     var sheet = el.querySelector('.intro-sheet'), brand = el.querySelector('.intro-brand');

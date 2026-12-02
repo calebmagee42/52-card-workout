@@ -83,6 +83,25 @@ window.Sync = (() => {
       <button class="btn" id="sync-out">Sign out</button></section>`;
   }
 
+  // Settings > Help > Send feedback. Insert-only: the app can't read feedback back.
+  async function sendFeedback(message, device) {
+    if (!user) return false;
+    const { error } = await client.from('feedback').insert({ user_id: user.id, message, device });
+    return !error;
+  }
+
+  // Settings > Your data > Delete account. Runs the delete_account function in Supabase (see supabase-setup.sql),
+  // then signs out, which clears this phone's copy. Returns an error message, or '' when it worked.
+  async function deleteAccount() {
+    if (!user) return 'Not signed in';
+    const { error } = await client.rpc('delete_account');
+    if (error) return error.message || 'Something went wrong';
+    try { localStorage.removeItem('the-deck-v1'); } catch (e) {}
+    await client.auth.signOut({ scope: 'local' }).catch(() => {});
+    try { localStorage.removeItem('the-deck-v1'); } catch (e) {}
+    return '';
+  }
+
   async function signIn(email, password) {
     setAuthStatus('Signing in…');
     const { error } = await client.auth.signInWithPassword({ email, password });
@@ -146,7 +165,7 @@ window.Sync = (() => {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
 
   return {
-    panel, signIn, signUp, sendLink,
+    panel, sendFeedback, deleteAccount, signIn, signUp, sendLink,
     changed() { clearTimeout(timer); timer = setTimeout(() => push(false), 800); },
   };
 })();
