@@ -56,8 +56,6 @@ h2 { font-size: 19px; margin: 0 0 10px; }
   padding: 2.2cqw 5.5cqw; font-size: 5.2cqw;
 }
 .card .sub { position: absolute; left: 8%; right: 8%; top: 92.6%; text-align: center; color: #8a8273; font-size: 3.1cqw; transform: translateY(-50%); }
-.flip { animation: flip .35s ease-out; }
-@keyframes flip { from { transform: rotateY(80deg); opacity: .3; } to { transform: none; opacity: 1; } }
 .dd { text-align: center; }
 .actions { margin-top: 6px; }
 .two { display: flex; gap: 10px; }
@@ -453,3 +451,12 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .accbody .switch { margin-top: 0; padding: 10px 0; border-top: 0; }
 .wsheet h2 { text-align: center; }
 .tile2.hand-del { width: 100%; margin: 4px 0 12px; cursor: pointer; }
+
+/* Deal & Flip: the card back that's dealt in, and the face-down rest card with the countdown on its back */
+.flyback { position: fixed; z-index: 31; background: center/100% 100% no-repeat; border-radius: 4%; box-shadow: 0 10px 30px rgba(0,0,0,.45); pointer-events: none; }
+.restcard .rback { position: relative; aspect-ratio: 600 / 840; background: center/100% 100% no-repeat; border-radius: 4%; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.restcard .restbox { position: absolute; inset: 18% 10%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; border-radius: 16px; background: rgba(7,26,17,.84); }
+.restcard .restbox small { margin-bottom: 8px; }
+.restcard .restbox .dial { width: 150px; height: 150px; }
+.restcard .restbox .dial b { font-size: 40px; }
+.restcard .restbox p { margin: 8px 0 0; font-size: 13px; }

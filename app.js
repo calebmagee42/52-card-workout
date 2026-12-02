@@ -1302,7 +1302,7 @@ function play() {
   const g = db.game;
   if (!g) return go('menu');
   if (!g.flipped) { g.flipped = true; save(); }
-  if (g.deck.length === 0) { finishGame(g); return go('results'); }
+  if (g.deck.length === 0) { if (play.flipFrom) { play.flipFrom.remove(); play.flipFrom = null; } finishGame(g); return go('results'); }
   if (g.restUntil && g.restUntil > Date.now()) return restView(g);
   g.restUntil = 0;
   const ws = wsNorm(g.ws), skipsLeft = ws.skips < 0 ? Infinity : Math.max(0, ws.skips - g.skips);
@@ -1317,7 +1317,7 @@ function play() {
     ${scorebar(g, left)}
     ${g.doubleNext && !isRepeat ? `<p class="banner dd">Double Down! Reps and points are doubled on this card.</p>` : ''}
     ${isRepeat ? `<p class="banner dd">Double Down was the last card. Do another set of this card.</p>` : ''}
-    <div class="card flip${secs && timerPref().style === 'integrated' ? ' timed' : ''}${!pref().howTo && id[0] !== 'W' ? ' nohow' : ''}">
+    <div class="card${secs && timerPref().style === 'integrated' ? ' timed' : ''}${!pref().howTo && id[0] !== 'W' ? ' nohow' : ''}">
       <img src="${cardImage(id, g.mode)}" alt="${esc(c.name)}">
       <div class="pill${lab.main.length > 14 ? ' long' : ''}">${esc(lab.main)}</div>
       <div class="sub">${esc(lab.sub)}</div>
@@ -1337,18 +1337,24 @@ function play() {
   const fresh = play.key !== key;
   if (fresh) { play.key = key; Sfx.play(id[0] === 'W' && !isRepeat ? 'wild' : 'flip', play.delay || 0); }
   play.delay = 0;
+  // Deal & Flip: a new card is dealt face down from the deck (top right) and flips up. Coming out of rest, the
+  // face-down rest card just flips over.
+  const cardEl = $app.querySelector('.card');
+  if (play.flipFrom) { const fl = play.flipFrom; play.flipFrom = null; if (fresh && motionOn()) flipUp(fl, cardEl); else fl.remove(); }
+  else if (fresh && motionOn()) dealIn(cardEl, g.mode);
   // Auto-start timed cards (Adjust settings): the countdown starts as soon as the card is up.
   if (fresh && secs && ws.auto) Timer.start(secs, c);
   document.getElementById('done').onclick = () => {
+    if (dealing) return;
     const wasW2 = id === 'W2' && !isRepeat;
-    Timer.stop(); const n = g.log.length, t = completeCurrent(g);
+    discard(false); Timer.stop(); const n = g.log.length, t = completeCurrent(g);
     // Rest timer between cards (not after Double Down, which is just an instruction, and not after the last card).
     if (ws.rest && !wasW2 && g.deck.length) g.restUntil = Date.now() + ws.rest * 1000;
     save();
     if (g.log.slice(n).some(l => l.bonus)) { Sfx.play('bonus'); Sfx.buzz('bonus', [60, 40, 90]); play.delay = 0.45; }
     toast(t); render();
   };
-  document.getElementById('skip').onclick = () => { if (!skipsLeft) return; const t = skipCurrent(g); save(); Sfx.play('skip'); play.delay = 0.25; toast(t.length ? t : ['Skipped. Card moved to the bottom']); render(); };
+  document.getElementById('skip').onclick = () => { if (!skipsLeft || dealing) return; discard(true); const t = skipCurrent(g); save(); Sfx.play('skip'); play.delay = 0.25; toast(t.length ? t : ['Skipped. Card moved to the bottom']); render(); };
   document.getElementById('end').onclick = () => {
     document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
       <h2>End workout?</h2><p>Did you finish the card that's showing (${esc(c.name)})?</p>
@@ -1361,6 +1367,59 @@ function play() {
   };
 }
 
+// ---------- Card transitions during a workout ("Deal & Flip") ----------
+const cardAnim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
+const flipKF = (from, to) => [{ transform: `perspective(1200px) rotateY(${from}deg)` }, { transform: `perspective(1200px) rotateY(${to}deg)` }];
+// A fixed copy of an element at its spot on screen, so it can move after the page under it changes.
+function fixedCopy(el, cls) { const r = el.getBoundingClientRect(), c = el.cloneNode(true); c.classList.add(cls);
+  Object.assign(c.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', margin: 0, zIndex: 30, pointerEvents: 'none', visibility: 'visible' });
+  document.body.appendChild(c); return c; }
+// The finished card slides off to the left; a skipped card sinks down to the bottom of the deck.
+function discard(skip) {
+  const card = $app.querySelector('.card'); if (!card || !motionOn()) return;
+  const c = fixedCopy(card, 'flycard'), r = card.getBoundingClientRect();
+  cardAnim(c, skip ? [{ transform: 'none', opacity: 1 }, { transform: `translateY(${innerHeight - r.top}px) scale(.9)`, opacity: 0 }]
+    : [{ transform: 'none' }, { transform: `translate(${-innerWidth * .9}px,30px) rotate(-14deg)` }],
+    { duration: skip ? 360 : 340, easing: 'cubic-bezier(.5,0,.8,.4)' }).then(() => c.remove(), () => c.remove());
+}
+// Deal a card face down from the top right into the card's spot, then (unless it stays face down) flip it up.
+async function dealIn(card, mode, stayDown) {
+  if (!card) return;
+  dealing = true; let b;
+  try {
+    const r = card.getBoundingClientRect(), W = innerWidth;
+    const from = `translate(${W - r.left}px,${-r.top - 40}px) rotate(16deg) scale(.6)`;
+    if (stayDown) { await cardAnim(card, [{ transform: from }, { transform: 'none' }], { duration: 440, delay: 160, easing: 'cubic-bezier(.2,.8,.3,1)' }); }
+    else {
+      card.style.visibility = 'hidden';
+      b = document.createElement('div'); b.className = 'flyback';
+      Object.assign(b.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.width * 1.4 + 'px', backgroundImage: `url("${CARD_BACKS[mode] || CARD_BACKS.deck}")` });
+      document.body.appendChild(b);
+      await cardAnim(b, [{ transform: from }, { transform: 'none' }], { duration: 440, delay: 160, easing: 'cubic-bezier(.2,.8,.3,1)' });
+      await cardAnim(b, flipKF(0, 90), { duration: 150, easing: 'cubic-bezier(.5,0,.8,.4)' });
+      b.remove(); card.style.visibility = '';
+      await cardAnim(card, flipKF(-90, 0), { duration: 220 });
+    }
+  } catch (e) {}
+  if (b) b.remove();
+  card.style.visibility = ''; card.getAnimations().forEach(x => x.cancel());
+  dealing = false;
+}
+// Rest is over: the face-down rest card turns over into the new card.
+function restFlyer() { const rc = $app.querySelector('.restcard'); return rc && motionOn() ? fixedCopy(rc, 'flyrest') : null; }
+async function flipUp(fl, card) {
+  if (!card) { fl.remove(); return; }
+  dealing = true;
+  try {
+    card.style.visibility = 'hidden';
+    await cardAnim(fl, flipKF(0, 90), { duration: 160, easing: 'cubic-bezier(.5,0,.8,.4)' });
+    fl.remove(); card.style.visibility = '';
+    await cardAnim(card, flipKF(-90, 0), { duration: 240 });
+  } catch (e) {}
+  fl.remove(); card.style.visibility = ''; card.getAnimations().forEach(x => x.cancel());
+  dealing = false;
+}
+
 const scorebar = (g, left) => `<div class="scorebar"><div><b>${g.points}</b><small>points</small></div><div><b>${g.done.length}</b><small>of ${g.total || 52} done</small></div><div><b>${left}</b><small>left</small></div></div>`;
 // Rest between cards (Adjust settings > Rest timer). Counts down, chimes if asked, then flips the next card. Tap to skip.
 const Rest = { iv: null, stop() { clearInterval(Rest.iv); Rest.iv = null; } };
@@ -1368,9 +1427,10 @@ function restView(g) {
   const ws = wsNorm(g.ws), total = ws.rest || 1;
   $app.innerHTML = `
     ${scorebar(g, g.deck.length)}
-    <section class="restbox"><small>Rest</small>
-      <div class="dial">${Timer.ring(220, 1, 10)}<b id="rest-n"></b></div>
-      <p>Next card coming up</p></section>
+    <div class="card restcard"><div class="rback" style="background-image:url('${CARD_BACKS[g.mode] || CARD_BACKS.deck}')">
+      <section class="restbox"><small>Rest</small>
+      <div class="dial">${Timer.ring(150, 1, 8)}<b id="rest-n"></b></div>
+      <p>Next card coming up</p></section></div></div>
     <div class="actions">
       <button class="btn primary big" id="rest-skip">Skip rest</button>
       <div class="two"><button class="btn ghost" id="rest-add">+15 sec</button><button class="btn ghost" id="end">End workout</button></div>
@@ -1382,13 +1442,16 @@ function restView(g) {
     if (ms <= 0) {
       Rest.stop(); g.restUntil = 0; save();
       if (ws.chime) { Sfx.play('rest'); Sfx.buzz('zero', [150, 80, 150]); play.delay = 0.5; }
-      return render();
+      play.flipFrom = restFlyer(); return render();
     }
     n.textContent = Timer.fmt(Math.ceil(ms / 1000));
     if (arc) arc.style.strokeDashoffset = arc.dataset.c * (1 - Math.min(1, ms / (total * 1000)));
   };
   Rest.stop(); Rest.iv = setInterval(tick, 200); tick();
-  document.getElementById('rest-skip').onclick = () => { Rest.stop(); g.restUntil = 0; save(); render(); };
+  // The face-down card is dealt in when rest starts (not when the app is reopened mid-rest).
+  const rk = `${g.done.length}-${g.skips}`;
+  if (restView.key !== rk) { restView.key = rk; if (motionOn()) dealIn($app.querySelector('.restcard'), g.mode, true); }
+  document.getElementById('rest-skip').onclick = () => { if (dealing) return; Rest.stop(); g.restUntil = 0; save(); play.flipFrom = restFlyer(); render(); };
   document.getElementById('rest-add').onclick = () => { g.restUntil += 15000; save(); tick(); };
   document.getElementById('end').onclick = () => {
     document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
