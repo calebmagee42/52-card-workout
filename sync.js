@@ -10,7 +10,7 @@ window.Sync = (() => {
   try { client = supabase.createClient(SB_URL, SB_KEY); } catch (e) { return null; }
 
   const errText = e => [e && e.code, e && (e.message || e.error_description || String(e))].filter(Boolean).join(' ');
-  const sig = () => JSON.stringify([db.baselines, db.history, db.clearedAt, db.baselinesFrom]);
+  const sig = () => JSON.stringify([db.baselines, db.history, db.clearedAt, db.baselinesFrom, db.workoutSets, db.deletedWorkouts]);
   const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   function union(local, remote) {
     const map = new Map();
@@ -32,7 +32,14 @@ window.Sync = (() => {
       // A Clear history on any device wins: drop workouts from before the latest clear.
       const cleared = [db.clearedAt, remote.clearedAt].filter(Boolean).sort().pop();
       if (cleared) db.clearedAt = cleared;
-      db.history = union(db.history, remote.history).filter(x => !cleared || x.date > cleared).sort(byDate).reverse();
+      // Workouts deleted one at a time on any device stay deleted.
+      const gone = new Set([...(db.deletedWorkouts || []), ...(remote.deletedWorkouts || [])]);
+      if (gone.size) db.deletedWorkouts = [...gone];
+      db.history = union(db.history, remote.history).filter(x => (!cleared || x.date > cleared) && !gone.has(x.date)).sort(byDate).reverse();
+      // Saved workout setups: one entry per id, the most recently changed copy wins (a delete is kept as a marker so it spreads).
+      const sets = new Map();
+      for (const x of [...(remote.workoutSets || []), ...(db.workoutSets || [])]) if (x && x.id && (!sets.has(x.id) || (x.at || '') >= (sets.get(x.id).at || ''))) sets.set(x.id, x);
+      if (sets.size) db.workoutSets = [...sets.values()];
       try { localStorage.setItem(STORE, JSON.stringify(db)); } catch (e) {}
       busy = false;
       await push(true);
@@ -48,7 +55,7 @@ window.Sync = (() => {
     busy = true;
     try {
       const { error } = await client.from('user_data').upsert({
-        user_id: user.id, data: { baselines: db.baselines, history: db.history, clearedAt: db.clearedAt || null, baselinesFrom: db.baselinesFrom || null }, updated_at: new Date().toISOString(),
+        user_id: user.id, data: { baselines: db.baselines, history: db.history, clearedAt: db.clearedAt || null, deletedWorkouts: db.deletedWorkouts || [], baselinesFrom: db.baselinesFrom || null, workoutSets: db.workoutSets || [] }, updated_at: new Date().toISOString(),
       });
       if (error) throw error;
       lastSig = s; status = 'Synced ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -81,6 +88,25 @@ window.Sync = (() => {
         <button class="btn" type="submit">${hasPw ? 'Change password' : 'Save password'}</button></form></details>
       <div class="set"><span>Sync<small>${status || 'Your workouts are backed up to your account.'}</small></span></div>
       <button class="btn" id="sync-out">Sign out</button></section>`;
+  }
+
+  // Settings > Help > Send feedback. Insert-only: the app can't read feedback back.
+  async function sendFeedback(message, device) {
+    if (!user) return false;
+    const { error } = await client.from('feedback').insert({ user_id: user.id, message, device });
+    return !error;
+  }
+
+  // Settings > Your data > Delete account. Runs the delete_account function in Supabase (see supabase-setup.sql),
+  // then signs out, which clears this phone's copy. Returns an error message, or '' when it worked.
+  async function deleteAccount() {
+    if (!user) return 'Not signed in';
+    const { error } = await client.rpc('delete_account');
+    if (error) return error.message || 'Something went wrong';
+    try { localStorage.removeItem('the-deck-v1'); } catch (e) {}
+    await client.auth.signOut({ scope: 'local' }).catch(() => {});
+    try { localStorage.removeItem('the-deck-v1'); } catch (e) {}
+    return '';
   }
 
   async function signIn(email, password) {
@@ -146,7 +172,7 @@ window.Sync = (() => {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
 
   return {
-    panel, signIn, signUp, sendLink,
+    panel, sendFeedback, deleteAccount, signIn, signUp, sendLink,
     changed() { clearTimeout(timer); timer = setTimeout(() => push(false), 800); },
   };
 })();

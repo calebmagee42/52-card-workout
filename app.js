@@ -31,7 +31,7 @@ function setSignedIn(on) {
   if (on) {
     save();
     // Signed in from the form in the splash sheet: the sheet drops away and the fan gathers into the Flip card.
-    if (Splash.formOpen() && !matchMedia('(prefers-reduced-motion: reduce)').matches) gatherToMenu();
+    if (Splash.formOpen() && motionOn()) gatherToMenu();
     else { Splash.leave(); render.view = null; render(); }
   }
   else {
@@ -46,6 +46,37 @@ function userName() {
 }
 const currentBaseline = () => db.baselines[db.baselines.length - 1] || null;
 const daysSince = iso => Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+
+// ---------- app settings (saved in db.prefs.app, next to the workout timer's db.prefs.timer) ----------
+const PREF_DEFAULTS = {
+  unit: 'lb', howTo: true, awake: true, reminder: true, motion: true, text: 'm',
+  sound: true, vibrate: true,
+  sounds: { flip: true, shuffle: true, beeps: true, bonus: true, wild: true, skip: true, fanfare: true, rest: true },
+  vibes: { zero: true, lead: true, bonus: true },
+};
+function pref() {
+  const a = (db.prefs && db.prefs.app) || {};
+  return Object.assign({}, PREF_DEFAULTS, a, { sounds: Object.assign({}, PREF_DEFAULTS.sounds, a.sounds), vibes: Object.assign({}, PREF_DEFAULTS.vibes, a.vibes) });
+}
+// Path is 'unit' or 'sounds.flip'.
+function setPref(path, v) {
+  db.prefs = db.prefs || {};
+  const p = pref(), [k, sub] = path.split('.');
+  if (sub) p[k][sub] = v; else p[k] = v;
+  db.prefs.app = p; save(); applyPrefs();
+}
+// Animations are on unless the phone asks for reduced motion or they're turned off in Settings.
+const motionOn = () => !matchMedia('(prefers-reduced-motion: reduce)').matches && pref().motion;
+function applyPrefs() {
+  const p = pref(), h = document.documentElement;
+  h.dataset.text = p.text; h.classList.toggle('nomotion', !p.motion);
+}
+// Weights are stored in pounds (the lb key). kg only changes what's shown and how typed weights are read.
+const KG = 0.45359237;
+const unitName = () => pref().unit;
+const showWt = lb => { const v = unitName() === 'kg' ? lb * KG : lb; return String(Math.round(v * 2) / 2); };
+const readWt = v => { v = +v; return Math.round((unitName() === 'kg' ? v / KG : v) * 100) / 100; };
+const retestDue = () => { const b = currentBaseline(); return !!(b && daysSince(b.date) >= 7); };
 
 // ---------- card math ----------
 const R = (base, pct) => Math.max(1, Math.ceil(base * pct / 100 - 1e-9));
@@ -64,26 +95,27 @@ const MENU_BACK = 'cards/back-menu.svg';   // the Flip card on the main menu
 const cardImage = (id, mode) => (mode === 'classic' && id[0] !== 'W' ? `cards/classic/${id}.webp` : `cards/${id}.webp`);
 
 // Returns {main, sub} text for a card, with reps doubled when asked.
-function cardLabel(id, b, doubled, mode) {
+// pct = rep intensity for this workout (Adjust settings), 100 = normal.
+function cardLabel(id, b, doubled, mode, pct = 100) {
   const c = cardInfo(id, mode);
-  const x = doubled ? 2 : 1;
+  const x = doubled ? 2 : 1, k = pct / 100;
   if (id === 'W2') return { main: 'NEXT CARD ×2', sub: 'Split into 2 sets if you need to' };
   if (mode === 'classic') {
-    if (id === 'W1') return { main: `${10 * x} BURPEES`, sub: `Step-back burpees${doubled ? ' · Doubled' : ''}` };
-    const r = c.n * x;
-    return { main: c.suit === 'A' ? `${r} @ ${b.lb} LB` : `${r} REP${r === 1 ? '' : 'S'}`, sub: `${c.name} · Card ${c.n}${doubled ? ' · Doubled' : ''}` };
+    if (id === 'W1') return { main: `${R(10, pct) * x} BURPEES`, sub: `Step-back burpees${doubled ? ' · Doubled' : ''}` };
+    const r = R(c.n, pct) * x;
+    return { main: c.suit === 'A' ? `${r} @ ${showWt(b.lb)} ${unitName().toUpperCase()}` : `${r} REP${r === 1 ? '' : 'S'}`, sub: `${c.name} · Card ${c.n}${doubled ? ' · Doubled' : ''}` };
   }
   if (id === 'W1') {
     const avg = (b.push + b.sit + b.bridge + b.curl + b.squat) / 5;
-    return { main: `${R(avg, 30) * x} BURPEES`, sub: `Step-back burpees · 30% of your average baseline` };
+    return { main: `${R(avg, 30 * k) * x} BURPEES`, sub: `Step-back burpees · 30% of your average baseline` };
   }
   const base = b[SUITS[c.suit].base];
-  const r = R(base, c.pct) * x;
-  const lb = b.lb;
+  const r = R(base, c.pct * k) * x;
+  const lb = `${showWt(b.lb)} ${unitName().toUpperCase()}`;
   const main = {
     reps: `${r} REP${r === 1 ? '' : 'S'}`, side: `${r} / SIDE`, steps: `${r} STEPS EACH WAY`, sec: `${r} SEC`,
     secSide: `${r} SEC / SIDE`, hand: `${r} / HAND`, arm: `${r} / ARM`, leg: `${r} / LEG`,
-    wt: `${r} @ ${lb} LB`, armWt: `${r} / ARM @ ${lb} LB`, secWt: `${r} SEC @ ${lb} LB`,
+    wt: `${r} @ ${lb}`, armWt: `${r} / ARM @ ${lb}`, secWt: `${r} SEC @ ${lb}`,
   }[c.type];
   return { main, sub: `${SUITS[c.suit].name} · Difficulty ${c.n} / 10${doubled ? ' · Doubled' : ''}` };
 }
@@ -94,12 +126,18 @@ function shuffle(a) {
   return a;
 }
 
-function newGame(mode, lb) {
+function newGame(mode, lb, ws, wsFrom) {
+  ws = wsNorm(ws);
+  const base = mode === 'classic' ? { lb } : Object.assign({}, currentBaseline());
+  if (ws.lb) base.lb = ws.lb;
+  const deck = buildDeck(ws);
   return {
     mode,
     started: new Date().toISOString(),
-    baseline: mode === 'classic' ? { lb } : currentBaseline(),
-    deck: shuffle(ALL_IDS.slice()),  // deck[0] is the card showing once flipped
+    baseline: base,
+    ws, wsFrom: wsFrom || null,   // this workout's settings, and the saved setup they started from
+    total: deck.length,
+    deck,              // deck[0] is the card showing once flipped
     flipped: false,
     points: 0,
     done: [],          // ids completed
@@ -113,6 +151,9 @@ function newGame(mode, lb) {
     log: [],           // {id, pts, note}
   };
 }
+
+// Points follow the rep intensity (Adjust settings): 125% reps = 125% points, rounded to the nearest point.
+const P = (g, v) => Math.round(v * ((g.ws && g.ws.pct) || 100) / 100);
 
 function suitBonus(seq) {
   const tail = (test) => { let k = 1; for (let i = seq.length - 1; i > 0 && test(seq[i - 1], seq[i]); i--) k++; return k; };
@@ -131,9 +172,9 @@ function completeCurrent(g) {
   const toasts = [];
   if (g.repeat) {
     // Repeat set after a last-card Double Down: scores the card's points again.
-    const c = cardInfo(g.repeat, g.mode);
-    g.points += c.value; g.log.push({ id: 'W2', pts: c.value, note: `Repeat set of ${c.name}` });
-    toasts.push(`+${c.value} repeat set`);
+    const c = cardInfo(g.repeat, g.mode), v = P(g, c.value);
+    g.points += v; g.log.push({ id: 'W2', pts: v, note: `Repeat set of ${c.name}` });
+    toasts.push(`+${v} repeat set`);
     g.deck.shift(); g.repeat = null;
     checkClean(g, toasts);
     return toasts;
@@ -153,23 +194,23 @@ function completeCurrent(g) {
     return toasts;
   }
   const doubled = g.doubleNext; g.doubleNext = false;
-  const pts = c.value * (doubled ? 2 : 1);
+  const pts = P(g, c.value * (doubled ? 2 : 1));
   g.points += pts; g.done.push(id); g.lastDone = id;
   g.log.push({ id, pts, note: doubled ? 'Doubled' : '' });
   if (doubled) toasts.push(`Doubled! +${pts}`);
   if (!c.wild) {
     g.seq.push(c);
     const b = suitBonus(g.seq);
-    if (b.pts) { g.points += b.pts; g.log.push({ id, pts: b.pts, note: b.note, bonus: true }); toasts.push(`${b.note}! +${b.pts}`); }
+    if (b.pts) { const v = P(g, b.pts); g.points += v; g.log.push({ id, pts: v, note: b.note, bonus: true }); toasts.push(`${b.note}! +${v}`); }
   }
   checkClean(g, toasts);
   return toasts;
 }
 
 function checkClean(g, toasts) {
-  if (!g.cleanGiven && g.skips === 0 && g.done.length === 52 && !g.repeat) {
-    g.cleanGiven = true; g.points += 50;
-    g.log.push({ id: 'CLEAN', pts: 50, note: 'Clean deck', bonus: true }); toasts.push('Clean deck! +50');
+  if (!g.cleanGiven && g.skips === 0 && g.done.length === (g.total || 52) && !g.repeat) {
+    const v = P(g, 50); g.cleanGiven = true; g.points += v;
+    g.log.push({ id: 'CLEAN', pts: v, note: 'Clean deck', bonus: true }); toasts.push(`Clean deck! +${v}`);
   }
 }
 
@@ -183,7 +224,7 @@ function skipCurrent(g) {
   g.skipChain.push(c.value);
   let pts = 0, note = 'Skipped, moved to bottom';
   if (g.skipChain.length >= 2) {
-    const total = Math.ceil(g.skipChain.reduce((a, v) => a + v, 0) / 2);
+    const total = P(g, Math.ceil(g.skipChain.reduce((a, v) => a + v, 0) / 2));
     pts = -(total - g.chainPenalty); g.chainPenalty = total;
     note = `Skip chain of ${g.skipChain.length}`;
     g.log.push({ id, pts, note, bonus: true });
@@ -201,12 +242,89 @@ function finishGame(g) {
     cards: g.done.length,
     skips: g.skips, log: g.log,
   };
+  // Only keep settings on the record when they differ from Normal (plus the deck size for the cards-of-N line).
+  if (g.total && g.total !== 52) result.total = g.total;
+  if (g.ws && !wsSame(g.ws, WS_NORMAL)) result.ws = g.ws;
+  if (g.wsFrom) result.wsFrom = g.wsFrom;
+  result.ask = askSave(g);
   result.clean = isClean(result); result.run = bestRunOf(result);
   if (result.cards > 0) db.history.unshift(result);   // don't log a workout ended before any card
   // Keep every workout for career stats, but only the latest 50 keep their card-by-card log.
   db.history.forEach((h, i) => { if (i >= 50 && h.log) { h.clean = isClean(h); h.run = bestRunOf(h); delete h.log; } });
+  if (result.cards === 0) result.ask = null;
   db.game = null; db.lastResult = result; save();
+  if (result.cards > 0) Sfx.play(result.clean ? 'fanfareBig' : 'fanfare', 0.15);
   return result;
+}
+
+// ---------- Per-workout settings ("Adjust settings" on the Shuffled screen) ----------
+// Every workout starts on Normal. Changes only last for that workout, unless they're saved as a named setup
+// (db.workoutSets, shown as quick settings). suits is a string of suit letters; skips -1 = unlimited; lb null = usual weight.
+const SUIT_SHORT = { U: 'Upper', C: 'Core', L: 'Lower', A: 'Arms', G: 'Legs' };
+const WS_NORMAL = { rest: 0, chime: true, auto: false, lb: null, wild: true, suits: Object.keys(SUITS).join(''), size: 'full', pct: 100, skips: -1 };
+const WS_KEYS = Object.keys(WS_NORMAL);
+const wsNorm = ws => { const o = Object.assign({}, WS_NORMAL); WS_KEYS.forEach(k => { if (ws && ws[k] !== undefined) o[k] = ws[k]; }); return o; };
+const wsSame = (a, b) => { a = wsNorm(a); b = wsNorm(b); return WS_KEYS.every(k => a[k] === b[k]); };
+const wsSets = () => (db.workoutSets || []).filter(x => !x.deleted);
+const wsSet = id => wsSets().find(x => x.id === id);
+
+// How many cards a deck has with these settings. Half and Quick keep the suits even.
+function deckCount(ws, size = ws.size) {
+  const nW = ws.wild ? 2 : 0, full = ws.suits.length * 10 + nW;
+  const t = size === 'half' ? Math.round(full / 2) : size === 'quick' ? Math.round(full / 4) : full;
+  return Math.max(ws.suits.length, t - nW) + nW;
+}
+function buildDeck(ws) {
+  const suits = ws.suits.split(''), wild = ws.wild ? ['W1', 'W2'] : [];
+  const n = deckCount(ws) - wild.length, per = {};
+  suits.forEach(x => { per[x] = Math.floor(n / suits.length); });
+  shuffle(suits.slice()).slice(0, n % suits.length).forEach(x => per[x]++);
+  const ids = suits.flatMap(x => shuffle(SUITS[x].cards.map((_, i) => x + (i + 1))).slice(0, per[x]));
+  return shuffle(ids.concat(wild));
+}
+// Short tags for anything that changes how hard or how big the workout is. Shown on the hand in history.
+function wsTags(ws) {
+  if (!ws) return [];
+  ws = wsNorm(ws); const t = [];
+  if (ws.size !== 'full') t.push(ws.size === 'half' ? 'Half deck' : 'Quick deck');
+  const out = Object.keys(SUITS).filter(x => !ws.suits.includes(x));
+  if (out.length) t.push(ws.suits.length <= 2 ? ws.suits.split('').map(x => SUIT_SHORT[x]).join(' + ') + ' only' : out.map(x => 'No ' + SUIT_SHORT[x]).join(' · '));
+  if (!ws.wild) t.push('No wildcards');
+  if (ws.pct !== 100) t.push(`${ws.pct}% reps`);
+  if (ws.skips === 0) t.push('No skips'); else if (ws.skips > 0) t.push(`${ws.skips} skips max`);
+  if (ws.lb) t.push(`${showWt(ws.lb)} ${unitName()} weights`);
+  return t;
+}
+const tagLine = h => { const t = wsTags(h.ws); return t.length ? `<br><small class="wtag">${esc(t.join(' · '))}</small>` : ''; };
+function wsSummary(ws) {
+  ws = wsNorm(ws);
+  const parts = [{ full: 'Full deck', half: 'Half deck', quick: 'Quick deck' }[ws.size] + ` (${deckCount(ws)} cards)`];
+  if (ws.suits.length < 5) parts.push(wsTags({ suits: ws.suits }).join(''));
+  parts.push(ws.wild ? 'wildcards in' : 'no wildcards', ws.rest ? `rest ${ws.rest}s` : 'no rest timer', `${ws.pct}% reps`,
+    ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : `${ws.skips} skips`);
+  if (ws.lb) parts.push(`${showWt(ws.lb)} ${unitName()}`);
+  return parts.join(' · ');
+}
+// After a workout: ask to save new settings, or to update the saved setup they came from. null = don't ask.
+function askSave(g) {
+  if (!g.ws || wsSame(g.ws, WS_NORMAL) || wsSets().some(x => wsSame(x.ws, g.ws))) return null;
+  return g.wsFrom && wsSet(g.wsFrom) ? 'update' : 'new';
+}
+function saveWsSet(name, ws, id) {
+  db.workoutSets = db.workoutSets || [];
+  const at = new Date().toISOString(), old = id && db.workoutSets.find(x => x.id === id);
+  if (old) Object.assign(old, ws ? { ws: wsNorm(ws) } : {}, name ? { name } : {}, { at });
+  else db.workoutSets.push({ id: 'ws' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, ws: wsNorm(ws), at });
+  save();
+}
+function deleteWsSet(id) {
+  const x = (db.workoutSets || []).find(y => y.id === id); if (!x) return;
+  Object.keys(x).forEach(k => { if (k !== 'id') delete x[k]; }); x.deleted = true; x.at = new Date().toISOString(); save();
+}
+// Highlights for one game mode, shown next to the card back before a workout.
+function modeStats(mode) {
+  const h = db.history.filter(x => (x.mode || 'deck') === mode);
+  return { best: h.reduce((m, x) => Math.max(m, x.points), 0), combo: h.reduce((m, x) => Math.max(m, bestRunOf(x)), 0), clean: h.filter(isClean).length, played: h.length };
 }
 
 // ---------- ui helpers ----------
@@ -226,11 +344,65 @@ function render() {
   const view = render.view || (db.game ? 'play' : 'menu');
   ({ menu, flip, mydeck, settings, home, classic, baseline, setup, play, results, history, hand })[view]();
   window.scrollTo(0, 0);
+  Awake.set(view === 'play' && pref().awake);
 }
-function go(view) { if (typeof Timer !== 'undefined') Timer.stop(); render.view = view; render.confirmClear = false; render(); }
+function go(view) {
+  if (typeof Timer !== 'undefined') Timer.stop();
+  if (typeof Rest !== 'undefined') Rest.stop();
+  if (view !== 'settings') { render.setPage = null; render.delAcct = null; }
+  render.view = view; render.confirmClear = false; render();
+}
+// Keep the screen on during a workout (Settings > Workout). Phones drop the lock when the app is hidden, so take it again on return.
+const Awake = {
+  want: false, lock: null,
+  set(on) {
+    Awake.want = on;
+    if (on && !Awake.lock) { try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => { if (Awake.want) { Awake.lock = l; l.addEventListener('release', () => { if (Awake.lock === l) Awake.lock = null; }); } else l.release(); }).catch(() => {}); } catch (e) {} }
+    if (!on && Awake.lock) { try { Awake.lock.release(); } catch (e) {} Awake.lock = null; }
+  },
+};
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Awake.want) { Awake.lock = null; Awake.set(true); } });
+
+// ---------- sounds and vibration (Settings > Sound & vibration). All sounds are made on the fly, no audio files. ----------
+const Sfx = {
+  ctx: null,
+  audio() { try { Sfx.ctx = Sfx.ctx || new (window.AudioContext || window.webkitAudioContext)(); if (Sfx.ctx.state === 'suspended') Sfx.ctx.resume(); } catch (e) {} return Sfx.ctx; },
+  on(name) { const p = pref(); return p.sound && p.sounds[name] !== false; },
+  tone(freq, len, at = 0, type = 'sine', vol = 0.18, slideTo) {
+    const x = Sfx.ctx; if (!x) return; const o = x.createOscillator(), g = x.createGain(), t0 = x.currentTime + at;
+    o.type = type; o.frequency.setValueAtTime(freq, t0); if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + len);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+    o.connect(g).connect(x.destination); o.start(t0); o.stop(t0 + len + 0.02);
+  },
+  noise(len, at = 0, freq = 2500, vol = 0.25, q = 0.8) {
+    const x = Sfx.ctx; if (!x) return; const n = Math.ceil(x.sampleRate * len), buf = x.createBuffer(1, n, x.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+    const src = x.createBufferSource(), f = x.createBiquadFilter(), g = x.createGain(), t0 = x.currentTime + at;
+    f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol;
+    src.buffer = buf; src.connect(f).connect(g).connect(x.destination); src.start(t0);
+  },
+  // name: flip, shuffle, bonus, wild, skip, rest, fanfare, fanfareBig. at = delay in seconds.
+  play(name, at = 0) {
+    if (!Sfx.on(name === 'fanfareBig' ? 'fanfare' : name) || !Sfx.audio()) return;
+    const T = Sfx.tone, N = Sfx.noise;
+    if (name === 'flip') { N(0.07, at, 3200, 0.35, 1.2); N(0.05, at + 0.05, 1800, 0.2); }
+    else if (name === 'shuffle') { for (let i = 0; i < 9; i++) N(0.05, at + i * 0.055 + Math.random() * 0.015, 2200 + Math.random() * 1500, 0.22, 1); N(0.12, at + 0.55, 1500, 0.3); }
+    else if (name === 'bonus') { [1046.5, 1318.5, 1568].forEach((f, i) => T(f, 0.22, at + i * 0.08, 'triangle', 0.16)); T(2093, 0.35, at + 0.24, 'sine', 0.08); }
+    else if (name === 'wild') { T(523, 0.5, at, 'sine', 0.12, 1568); T(659, 0.5, at + 0.04, 'sine', 0.08, 1976); [1568, 1976, 2349].forEach((f, i) => T(f, 0.18, at + 0.32 + i * 0.06, 'sine', 0.07)); }
+    else if (name === 'rest') { [[784, 0], [1175, 0.16]].forEach(([f, t]) => { T(f, 0.9, at + t, 'sine', 0.16); T(f * 2.01, 0.6, at + t, 'sine', 0.04); }); }
+    else if (name === 'skip') { T(140, 0.22, at, 'sine', 0.35, 55); N(0.08, at, 300, 0.25, 0.7); }
+    else if (name === 'fanfare' || name === 'fanfareBig') {
+      const notes = name === 'fanfare' ? [[523, 0], [659, 0.14], [784, 0.28], [1046, 0.42, 0.5]] : [[523, 0], [523, 0.12], [523, 0.24], [659, 0.36, 0.25], [784, 0.62], [659, 0.76], [784, 0.9], [1046, 1.04, 0.9]];
+      notes.forEach(([f, t, l]) => { T(f, l || 0.16, at + t, 'square', 0.06); T(f * 2, l || 0.16, at + t, 'triangle', 0.05); });
+      if (name === 'fanfareBig') [523, 659, 784].forEach(f => T(f, 1, at + 1.04, 'triangle', 0.07));
+    }
+  },
+  // Vibration patterns; iPhones mostly ignore navigator.vibrate.
+  buzz(name, pattern) { const p = pref(); if (p.vibrate && p.vibes[name] !== false && navigator.vibrate) try { navigator.vibrate(pattern); } catch (e) {} },
+};
 
 const modeName = h => MODES[h.mode || 'deck'].name;
-const historyRow = h => `<div class="row"><span>${fmtDate(h.date)}<br><small class="muted">${modeName(h)}</small></span><span>${h.cards} / 52 cards</span><b>${h.points} pts</b></div>`;
+const historyRow = h => `<div class="row"><span>${fmtDate(h.date)}<br><small class="muted">${modeName(h)}</small></span><span>${h.cards} / ${h.total || 52} cards${tagLine(h)}</span><b>${h.points} pts</b></div>`;
 
 const ICON_DECK = '<svg viewBox="0 0 52 52" width="44" height="44" aria-hidden="true"><rect x="10" y="16" width="32" height="26" rx="4" fill="none" stroke="#8e6f27" stroke-width="2.5"/><path d="M13 12h26M16 8h20" stroke="#8e6f27" stroke-width="2.5" stroke-linecap="round"/><path d="M18 33l5-6 4 4 7-9" fill="none" stroke="#2E8B57" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICON_GEAR = '<svg viewBox="0 0 52 52" width="44" height="44" aria-hidden="true"><g fill="none" stroke="#8e6f27" stroke-width="2.5" stroke-linecap="round"><circle cx="26" cy="26" r="7"/><path d="M26 8v6M26 38v6M8 26h6M38 26h6M13.3 13.3l4.3 4.3M34.4 34.4l4.3 4.3M13.3 38.7l4.3-4.3M34.4 17.6l4.3-4.3"/><circle cx="26" cy="26" r="13"/></g></svg>';
@@ -239,7 +411,7 @@ const backTo = (view, label) => `<button class="back" data-go="${view}">‹ ${la
 // Main menu: Flip (pick a game mode), MyDeck (history and baselines), Settings (account).
 function menu() {
   $app.innerHTML = `
-    <header class="menuhead"><div class="suits">${suitDots()}</div><h1>${signedIn ? `Welcome back${userName() ? `, ${esc(userName())}` : ''}` : 'Welcome, guest'}</h1><div class="menutag">Play your cards right</div></header>
+    <header class="menuhead"><div class="suits">${suitDots()}</div><h1>${signedIn ? `Welcome back${userName() ? `, ${esc(userName())}` : ''}` : 'Welcome, guest'}</h1>${pref().reminder && retestDue() ? '<button class="menutag retest" data-go="home">Baseline retest due ›</button>' : '<div class="menutag">Play your cards right</div>'}</header>
     <button class="flipcard" data-go="flip" aria-label="Flip: choose a game mode" style="background-image:url(${MENU_BACK})"><span>Flip</span></button>
     <div class="menupair">
       <button class="tile" data-go="mydeck">${ICON_DECK}<b>MyDeck</b><small>History and baselines</small></button>
@@ -306,7 +478,7 @@ function playerCard() {
       <h4>Latest baseline${b ? ` · ${full(b.date)}` : ''}</h4>
       <table class="bl"><colgroup><col style="width:15%"><col style="width:14%"><col style="width:20%"><col style="width:31%"><col style="width:20%"></colgroup>
         <tr><th>PUSH</th><th>SIT</th><th>BRIDGE</th><th>CURL</th><th>SQUAT</th></tr>
-        <tr>${b ? `<td>${b.push}</td><td>${b.sit}</td><td>${b.bridge}</td><td>${b.curl}@${b.lb}lbs</td><td>${b.squat}</td>` : '<td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>'}</tr></table>
+        <tr>${b ? `<td>${b.push}</td><td>${b.sit}</td><td>${b.bridge}</td><td>${b.curl}@${showWt(b.lb)}${unitName()}</td><td>${b.squat}</td>` : '<td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>'}</tr></table>
       <h4>Career stats</h4>
       <div class="pc-car">${stat('Workouts', c.workouts)}${stat('Total pts', n0(c.points))}${stat('Best score', c.best ? n0(c.best.points) : 0)}${stat('Most cards', c.most)}
         ${stat('Cards done', n0(c.cards))}${stat('Clean decks', c.clean)}${stat('Best combo', c.run)}${stat('Fav mode', c.fav)}</div>
@@ -321,7 +493,7 @@ function mydeck() {
   const h = db.history, bs = db.baselines, b = currentBaseline(), first = bs[0];
   const hand = h.slice(0, 3).map(x => `<button class="hcard" data-go="hand" data-date="${esc(x.date)}"><img src="${CARD_BACKS[x.mode || 'deck']}" alt="">
       <span><b>${fmtDate(x.date)}</b><small>${modeName(x)}</small></span>
-      <span class="hcard-p">${n0(x.points)}<small>POINTS</small></span><span class="hcard-c">${x.cards} / 52 cards</span></button>`).join('');
+      <span class="hcard-p">${n0(x.points)}<small>POINTS</small></span><span class="hcard-c">${x.cards} / ${x.total || 52} cards</span></button>`).join('');
   const moves = [['Push', 'push'], ['Sit', 'sit'], ['Bridge', 'bridge'], ['Curl', 'curl'], ['Squat', 'squat']];
   const delta = k => { const d = b[k] - first[k]; return bs.length < 2 || !d ? '<span class="eq">–</span>' : d > 0 ? `<span class="up">▲ ${d}</span>` : `<span class="dn">▼ ${-d}</span>`; };
   const left = b ? 7 - daysSince(b.date) : 0;
@@ -333,7 +505,7 @@ function mydeck() {
     ${hand ? `<div class="hand">${hand}</div>` : '<p class="muted small onfelt">No workouts yet. Tap Flip on the menu to start one.</p>'}
     <section class="panel"><h2>Baseline progress</h2>
       ${b ? `<p class="muted small sub">${bs.length > 1 ? `Since your first test (${new Date(first.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })})` : 'Your first test. Changes show after your next one.'}</p>
-        <div class="prog">${moves.map(([l, k]) => `<div><small>${l}</small><b>${b[k]}</b>${k === 'curl' ? `<em>@${b.lb}lbs</em>` : ''}${delta(k)}</div>`).join('')}</div>
+        <div class="prog">${moves.map(([l, k]) => `<div><small>${l}</small><b>${b[k]}</b>${k === 'curl' ? `<em>@${showWt(b.lb)}${unitName()}</em>` : ''}${delta(k)}</div>`).join('')}</div>
         <button class="due" data-go="baseline"><span>${left > 0 ? `Retest due in ${left} day${left === 1 ? '' : 's'}` : 'Retest due now'}</span><span>›</span></button>`
       : '<p class="muted small">No baseline yet. You take it the first time you play The Deck.</p>'}</section>
     ${render.confirmClear ? `<section class="panel confirm"><h2>Are you sure?</h2>
@@ -356,15 +528,134 @@ function mydeck() {
       <div class="tile2 soon wide"><b>Customize</b><small>Coming later</small></div>`}`;
 }
 
+// ---------- Settings: a list of same-size category rows, each opening its own page (render.setPage) ----------
+const SI = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const SET_ICONS = {
+  account: SI('<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.8 4-5.6 7.5-5.6s6.3 1.8 7.5 5.6"/>'),
+  workout: SI('<circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5M10 3h4M12 3v3.5M18.2 7.2l1.3-1.3"/>'),
+  display: SI('<path d="M3.5 18.5L8 6l4.5 12.5M5.2 14h5.6"/><path d="M14.5 12.2c.6-1.2 1.7-1.7 2.9-1.7 1.8 0 2.9 1 2.9 2.8v5.2M20.3 15.2c-.9-.4-1.9-.5-2.8-.5-1.8 0-3.1.8-3.1 2.1 0 1.2 1 1.9 2.3 1.9 1.6 0 2.8-.9 3.6-2"/>'),
+  sound: SI('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11"/>'),
+  data: SI('<path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 15.5v3a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-3"/>'),
+  help: SI('<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7M12 17.2v.1"/>'),
+};
+const SET_PAGES = {
+  account: ['Account', () => signedIn ? 'Username, email, sign out' : 'Sign in or sign up', 'Your sign-in details.'],
+  workout: ['Workout', () => 'Timer, lb/kg, reminders', 'How workouts look and run.'],
+  display: ['Display', () => 'Text size, animations', 'How the app looks.'],
+  sound: ['Sound & vibration', () => 'Sounds and buzzes', 'Pick what you hear and feel.'],
+  data: ['Your data', () => 'Export, delete account', 'Download or delete what you\'ve saved.'],
+  help: ['Help', () => 'How to play, feedback', 'Rules and ways to reach us.'],
+};
 function settings() {
+  const page = render.setPage;
+  if (page && setPage[page]) return setPage[page]();
   $app.innerHTML = `
     <header class="top">${backTo('menu', 'Menu')}<h1>Settings</h1><p class="muted">Your account and app options.</p></header>
-    ${signedIn && window.Sync ? Sync.panel() : `<section class="panel"><h2>Playing as a guest</h2>
-        <p class="muted small">Nothing is saved while you're a guest. Sign in or create an account to keep your workouts and baselines.</p>
-        <button class="btn primary" id="guest-signin">Sign in or sign up</button></section>`}
-    ${timerPanel()}
-    <section class="panel soon"><h2>More settings</h2><p class="muted small">Coming later</p></section>`;
+    ${Object.entries(SET_PAGES).map(([k, [t, sub]]) => `<button class="cat" data-set="${k}"><span class="ic">${SET_ICONS[k]}</span><span class="tx"><b>${esc(t)}</b><small>${esc(sub())}</small></span><i>›</i></button>`).join('')}`;
 }
+const setTop = (k, back = '', label = 'Settings') => `<header class="top"><button class="back" data-set="${back}">‹ ${label}</button><h1>${esc(SET_PAGES[k] ? SET_PAGES[k][0] : k)}</h1><p class="muted">${SET_PAGES[k] ? SET_PAGES[k][2] : ''}</p></header>`;
+const sw = (path, on, label, sub = '', off = false) => `<label class="switch${off ? ' off' : ''}"><span>${label}${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" data-pref="${path}"${on ? ' checked' : ''}${off ? ' disabled' : ''}><i></i></label>`;
+const segPref = (path, cur, opts, cls = '') => `<div class="seg ${cls}">${opts.map(([v, l]) => `<button class="${cur === v ? 'on' : ''}" data-pref="${path}" data-val="${v}">${l}</button>`).join('')}</div>`;
+const setPage = {
+  account() {
+    $app.innerHTML = setTop('account') + (signedIn && window.Sync ? Sync.panel() : `<section class="panel"><h2>Playing as a guest</h2>
+      <p class="muted small">Nothing is saved while you're a guest. Sign in or create an account to keep your workouts and baselines.</p>
+      <button class="btn primary" id="guest-signin">Sign in or sign up</button></section>`);
+  },
+  workout() {
+    const p = pref();
+    $app.innerHTML = setTop('workout') + timerPanel() + `<section class="panel"><h2>During a workout</h2>
+      ${sw('awake', p.awake, 'Keep screen awake', 'Stops your phone dimming while a workout is on screen')}
+      ${sw('howTo', p.howTo, 'Show how-to text on cards', 'Turn off once you know the moves')}
+      <div class="switch static"><span>Weight unit<small>For dumbbell cards and your baseline</small></span>${segPref('unit', p.unit, [['lb', 'lb'], ['kg', 'kg']], 'mini')}</div>
+      ${sw('reminder', p.reminder, 'Retest reminder', 'Shows on the menu when your weekly baseline test is due')}</section>
+      <section class="panel"><h2>Saved setups</h2>
+      ${wsSets().length ? wsSets().map(x => `<button class="linkrow" data-wsm="${x.id}"><span>${esc(x.name)}<small>${esc(wsSummary(x.ws))}</small></span><i>›</i></button>`).join('')
+        : '<p class="muted small">None yet. Change the settings before a workout, and afterwards you can save them here with a name.</p>'}</section>
+      <div id="modal"></div>`;
+  },
+  display() {
+    const p = pref();
+    $app.innerHTML = setTop('display') + `<section class="panel"><h2>Text size</h2>
+      ${segPref('text', p.text, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']], 'seg3')}
+      <p class="muted small">Makes everything in the app smaller or bigger.</p>
+      ${sw('motion', p.motion, 'Animations and transitions', matchMedia('(prefers-reduced-motion: reduce)').matches ? 'Your phone is set to reduce motion, so these stay off' : 'Turn off for instant screen changes')}</section>`;
+  },
+  sound() {
+    const p = pref(), s = !p.sound, v = !p.vibrate;
+    $app.innerHTML = setTop('sound') + `<section class="panel">
+      ${sw('sound', p.sound, 'Sounds')}
+      ${sw('vibrate', p.vibrate, 'Vibration', 'Most iPhones ignore this')}</section>
+      <h2 class="label">Advanced</h2>
+      <section class="panel adv"><h3>Sounds</h3>
+      ${sw('sounds.flip', p.sounds.flip, 'Card flip', '', s)}
+      ${sw('sounds.shuffle', p.sounds.shuffle, 'Shuffle at workout start', '', s)}
+      ${sw('sounds.beeps', p.sounds.beeps, 'Timer beeps', '', s)}
+      ${sw('sounds.bonus', p.sounds.bonus, 'Bonus chime', 'Streak, run and Suit Run', s)}
+      ${sw('sounds.wild', p.sounds.wild, 'Wildcard sound', '', s)}
+      ${sw('sounds.skip', p.sounds.skip, 'Skip thud', '', s)}
+      ${sw('sounds.fanfare', p.sounds.fanfare, 'End-of-workout fanfare', 'Bigger for a clean deck', s)}
+      ${sw('sounds.rest', p.sounds.rest, 'Rest timer chime', 'When the chime is on for a workout', s)}
+      <h3>Vibration</h3>
+      ${sw('vibes.zero', p.vibes.zero, 'Timer hits zero', '', v)}
+      ${sw('vibes.lead', p.vibes.lead, '3-2-1 lead-in buzz', '', v)}
+      ${sw('vibes.bonus', p.vibes.bonus, 'Bonus buzz', '', v)}
+      <p class="muted small note2">Turning a sound on plays it. iPhone home-screen apps mostly can't vibrate; Android phones can.</p></section>`;
+  },
+  data() {
+    const n = db.history.length;
+    $app.innerHTML = setTop('data') + `<section class="panel"><h2>Export workout history</h2>
+      <p class="muted small">${n ? `Saves all ${n} workout${n === 1 ? '' : 's'} as a spreadsheet file (CSV) you can open in Numbers, Excel or Google Sheets.` : 'No workouts to export yet.'}</p>
+      <button class="btn" id="export-hist"${n ? '' : ' disabled'}>Export history</button></section>
+      ${!signedIn ? `<section class="panel"><h2>Delete account</h2><p class="muted small">You're playing as a guest, so there's no account or saved data to delete.</p></section>`
+      : render.delAcct === 'busy' ? `<section class="panel confirm"><h2>Deleting…</h2><p class="small">Deleting your account. Keep the app open.</p></section>`
+      : render.delAcct ? `<section class="panel confirm"><h2>Are you sure?</h2>
+        <p class="small">This permanently deletes your account, all ${n} workout${n === 1 ? '' : 's'} and all your baselines, on every device. You'll be signed out. This can't be undone.</p>
+        ${n ? '<p class="muted small">Tip: export your history first if you want to keep a copy.</p>' : ''}
+        <button class="btn danger" id="del-yes">Yes, delete my account</button><button class="btn ghost" id="del-no">Cancel</button></section>`
+      : `<section class="panel"><h2>Delete account</h2><p class="muted small">Removes your account and everything saved to it.</p>
+        <button class="btn danger" id="del-acct">Delete account</button></section>`}`;
+  },
+  help() {
+    $app.innerHTML = setTop('help') + `<section class="panel">
+      <button class="linkrow" data-set="rules"><span>How to play<small>Rules, scoring and wildcards</small></span><i>›</i></button>
+      <button class="linkrow" data-set="feedback"><span>Send feedback<small>Tell us what to fix or add</small></span><i>›</i></button></section>`;
+  },
+  rules() {
+    $app.innerHTML = `<header class="top"><button class="back" data-set="help">‹ Help</button><h1>How to play</h1><p class="muted">The short version of the rulebook.</p></header>${RULES_HTML}`;
+  },
+  feedback() {
+    $app.innerHTML = `<header class="top"><button class="back" data-set="help">‹ Help</button><h1>Send feedback</h1><p class="muted">Found a bug or have an idea? Tell us.</p></header>
+      <section class="panel">${signedIn ? `<form id="fb-form"><textarea class="email fb" name="msg" maxlength="4000" rows="7" placeholder="What should we fix or add?" required>${esc(render.fbDraft || '')}</textarea>
+        <button class="btn primary" type="submit">Send feedback</button></form>`
+      : `<p class="muted small">Sign in to send feedback, so we know who it's from and can follow up.</p><button class="btn primary" id="guest-signin">Sign in or sign up</button>`}</section>`;
+  },
+};
+const RULES_HTML = `
+  <section class="panel rules"><h2>The idea</h2>
+    <p>Shuffle the deck, flip a card, do what it says, and move on. The goal is the whole deck in one workout. Stop whenever you like with End workout. Your result is your points and how many of the 52 cards you completed.</p></section>
+  <section class="panel rules"><h2>The deck</h2>
+    <p>Five suits of 10 cards, plus 2 wildcards.</p>
+    <ul><li><b style="color:#B5432F">▲</b> Upper Body</li><li><b style="color:#C99A1E">●</b> Core</li><li><b style="color:#2E8B57">◆</b> Lower Body</li><li><b style="color:#2F6DB5">✚</b> Arms</li><li><b style="color:#6B4A8A">■</b> Legs</li></ul>
+    <p>Each card's number (1 to 10) is how hard it is, and also how many points it's worth.</p></section>
+  <section class="panel rules"><h2>Baseline test (The Deck)</h2>
+    <p>One max set in good form of push-ups, sit-ups, glute bridges, dumbbell curls (with the weight you used) and bodyweight squats. Every card's reps are a percentage of that suit's baseline, rounded up. Your curl weight is used on every dumbbell card. Retest every week; your numbers can go up or down.</p></section>
+  <section class="panel rules"><h2>Scoring</h2>
+    <ul><li><b>Card points:</b> the card's number.</li>
+    <li><b>Suit streak:</b> 3 or more cards of the same suit in a row. +5 for the 3rd, +10 for the 4th, +15 for the 5th, and so on.</li>
+    <li><b>Run:</b> 3 or more cards going up by one in a row (any suits). Same +5, +10, +15 ladder.</li>
+    <li><b>Suit Run:</b> a run in one suit. Scores double (+10, +20, +30…) and replaces the streak and run bonus.</li>
+    <li><b>Clean deck:</b> every card in the deck (52 normally) with no skips. +50.</li></ul></section>
+  <section class="panel rules"><h2>Skips</h2>
+    <ul><li>Skip a card: 0 points, and it goes to the bottom of the deck.</li>
+    <li>Skip 2 or more in a row: you lose half the total of those cards' numbers, rounded up.</li>
+    <li>A skip breaks any streak or run.</li></ul></section>
+  <section class="panel rules"><h2>Wildcards</h2>
+    <ul><li><b>Full-Body Finisher</b> (15 points): step-back burpees, 30% of the average of your five baselines.</li>
+    <li><b>Double Down</b>: the next card's reps and points are doubled. You can split it into 2 sets. If it's the last card, repeat the card you just did. Skipping the doubled card loses the double.</li>
+    <li>Wildcards don't break or add to streaks and runs.</li></ul></section>
+  <section class="panel rules"><h2>The Classic</h2>
+    <p>No baseline test. Every card is its suit's benchmark move and the reps are the card's number. Pick your curl weight before you start. The Finisher is 10 burpees. Scoring is the same as The Deck.</p></section>`;
 // Workout timer preferences live on this device (with the rest of the local data; guests keep them until the app closes).
 function timerPref() { db.prefs = db.prefs || {}; return Object.assign({ style: 'full', leadIn: true }, db.prefs.timer); }
 function setTimerPref(k, v) { db.prefs = db.prefs || {}; db.prefs.timer = Object.assign(timerPref(), { [k]: v }); save(); render(); }
@@ -377,6 +668,38 @@ function timerPanel() {
     <label class="switch"><span>3-2-1 countdown before it starts</span><input type="checkbox" id="timer-lead"${p.leadIn ? ' checked' : ''}><i></i></label></section>`;
 }
 
+// ---------- Your data: export workout history (CSV, one row per workout) ----------
+function historyCsv() {
+  const q = v => { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const rows = [['Date', 'Time', 'Mode', 'Points', 'Cards completed', 'Deck size', 'Skips', 'Clean deck', 'Best combo', 'Settings']];
+  db.history.slice().reverse().forEach(h => {
+    const d = new Date(h.date), clean = h.log ? isClean(h) : h.clean, run = h.log ? bestRunOf(h) : h.run;
+    rows.push([d.toLocaleDateString('en-CA'), d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), modeName(h),
+      h.points, h.cards, h.total || 52, h.skips || 0, clean ? 'Yes' : 'No', run || 0, wsTags(h.ws).join(' · ') || 'Normal']);
+  });
+  return rows.map(r => r.map(q).join(',')).join('\r\n');
+}
+async function exportHistory() {
+  if (!db.history.length) return toast(['No workouts to export yet']);
+  const name = `the-deck-history-${new Date().toLocaleDateString('en-CA')}.csv`, blob = new Blob([historyCsv()], { type: 'text/csv' });
+  // Phones: open the share sheet (Save to Files, email, etc.). Elsewhere: a normal download.
+  try {
+    const file = new File([blob], name, { type: 'text/csv' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'The Deck workout history' }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+// ---------- Help: send feedback (saved to the feedback table in Supabase; Caleb reads it in the Table Editor) ----------
+async function sendFeedback(text) {
+  text = String(text || '').trim();
+  if (!text) return toast(['Write something first']);
+  if (!signedIn || !window.Sync) return toast(['Sign in to send feedback']);
+  const ok = await Sync.sendFeedback(text, `${navigator.userAgent}`.slice(0, 300));
+  toast([ok ? 'Thanks! Feedback sent' : "Couldn't send. Check your connection and try again"]);
+  return ok;
+}
+
 // ---------- login splash, sign in and sign up ----------
 const Splash = {
   el: () => document.getElementById('intro'),
@@ -386,7 +709,7 @@ const Splash = {
   // Swap what the bottom sheet holds: the sheet slides down, changes, and slides back up.
   async swap(fill, instant) {
     const el = Splash.el(), sheet = el.querySelector('.intro-sheet');
-    const motion = !instant && !el.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const motion = !instant && !el.hidden && motionOn();
     if (motion) await sheet.animate([{ transform: 'none' }, { transform: 'translateY(105%)' }], { duration: 260, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'both' }).finished;
     fill(el); window.__splash.place();
     if (motion) await sheet.animate([{ transform: 'translateY(105%)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'both' }).finished;
@@ -571,7 +894,7 @@ async function gearOpen() {
     [...tile.parentNode.children].forEach(c => { if (c !== tile) anim(c, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 }); });
     await wait(300);
     b = tileBox(tr); go('settings');
-    const parts = [...$app.querySelectorAll('.top,.panel')], first = $app.querySelector('.panel'), fr = first.getBoundingClientRect();
+    const parts = [...$app.querySelectorAll('.top,.panel,.cat')], first = $app.querySelector('.panel,.cat'), fr = first.getBoundingClientRect();
     parts.forEach(e => e.style.opacity = 0);
     await anim(b, [boxAt(tr), boxAt(fr)], { duration: 480, easing: 'cubic-bezier(.3,.7,.2,1)' });
     first.style.opacity = ''; b.remove();
@@ -589,8 +912,8 @@ async function gearClose() {
   let b;
   try {
     window.scrollTo(0, 0);
-    const first = $app.querySelector('.panel'), fr = first.getBoundingClientRect();
-    $app.querySelectorAll('.top,.panel').forEach(e => { if (e !== first) anim(e, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 220 }); });
+    const first = $app.querySelector('.panel,.cat'), fr = first.getBoundingClientRect();
+    $app.querySelectorAll('.top,.panel,.cat').forEach(e => { if (e !== first) anim(e, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 220 }); });
     await Promise.all([...first.children].map(e => anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 180 })));
     b = tileBox(fr); first.style.opacity = 0;
     go('menu');
@@ -628,7 +951,7 @@ async function handOpen(card) {
     $app.querySelectorAll(MYDECK_PARTS).forEach(e => anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 240 }));
     await anim(fl, [{ transform: 'none' }, { transform: 'translateY(-14px) scale(1.06)' }], { duration: 180 });
     go('hand');
-    const parts = [...$app.querySelectorAll('.top,.hp-tiles,.panel')], f = $app.querySelector('.hp-fan');
+    const parts = [...$app.querySelectorAll('.top,.hp-tiles,.panel,.hand-del')], f = $app.querySelector('.hp-fan');
     parts.forEach(e => e.style.opacity = 0);
     if (f) {
       const cs = [...f.children], tf = cs.map(c => c.style.transform); f.style.visibility = 'hidden';
@@ -649,7 +972,7 @@ async function handClose() {
   let fl;
   try {
     window.scrollTo(0, 0);
-    const f = $app.querySelector('.hp-fan'), parts = [...$app.querySelectorAll('.top,.hp-tiles,.panel')];
+    const f = $app.querySelector('.hp-fan'), parts = [...$app.querySelectorAll('.top,.hp-tiles,.panel,.hand-del')];
     parts.forEach(e => anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 220 }));
     let pile = null;
     if (f) {
@@ -754,7 +1077,7 @@ document.addEventListener('click', e => {
   const id = e.target.closest('button') && e.target.closest('button').id;
   if (id === 'splash-in' || id === 'splash-up') Splash.form(id === 'splash-in' ? 'signin' : 'signup');
   else if (id === 'splash-guest') {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { Splash.leave(); render.view = null; render(); } else gatherToMenu();
+    if (!motionOn()) { Splash.leave(); render.view = null; render(); } else gatherToMenu();
   }
   else if (id === 'auth-back') Splash.welcome();
   else if (id === 'guest-signin') { Splash.show(); }
@@ -779,7 +1102,7 @@ document.addEventListener('submit', e => {
 });
 
 function classic() {
-  const last = db.classicLb || (currentBaseline() || {}).lb || '';
+  const lastLb = db.classicLb || (currentBaseline() || {}).lb, last = lastLb ? showWt(lastLb) : '';
   $app.innerHTML = `
     <header class="top"><button class="back" data-go="flip">‹ Flip</button><h1>The Classic</h1>
       <p class="muted">${MODES.classic.blurb}</p></header>
@@ -791,15 +1114,15 @@ function classic() {
       <p class="muted small">Scoring, streaks, runs, skips and Double Down work the same as The Deck. A full deck is 55 reps per suit.</p>
     </section>
     <form class="panel" id="cf">
-      <label class="field"><span><i style="color:${SUITS.A.color}">${SUITS.A.symbol}</i> Curl weight for this workout (lb)</span>
-        <input type="number" inputmode="numeric" min="1" max="999" name="lb" value="${last}" required>
+      <label class="field"><span><i style="color:${SUITS.A.color}">${SUITS.A.symbol}</i> Curl weight for this workout (${unitName()})</span>
+        <input type="number" inputmode="decimal" step="any" min="0.5" max="999" name="lb" value="${last}" required>
         <small class="muted">Used for every Arms card in this workout.</small></label>
       <button class="btn primary big" type="submit">Set-up Workout</button>
     </form>`;
   document.getElementById('cf').onsubmit = e => {
     e.preventDefault();
-    db.classicLb = Math.max(1, Math.round(+new FormData(e.target).get('lb')));
-    render.mode = 'classic'; go('setup');
+    db.classicLb = Math.max(1, readWt(new FormData(e.target).get('lb')));
+    startSetup('classic');
   };
 }
 
@@ -815,14 +1138,14 @@ function home() {
         ${due ? `<p class="banner">It's been ${daysSince(b.date)} days. Time for your weekly baseline test.</p>` : ''}
         <h2>Your baseline <span class="muted small">from ${fmtDate(b.date)}</span></h2>
         <ul class="baselines">
-          ${BASELINE_FIELDS.filter(f => f.key !== 'lb').map(f => `<li><span style="color:${SUITS[f.suit].color}">${SUITS[f.suit].symbol}</span> ${f.label}<b>${b[f.key]}${f.key === 'curl' ? ` @ ${b.lb} lb` : ''}</b></li>`).join('')}
+          ${BASELINE_FIELDS.filter(f => f.key !== 'lb').map(f => `<li><span style="color:${SUITS[f.suit].color}">${SUITS[f.suit].symbol}</span> ${f.label}<b>${b[f.key]}${f.key === 'curl' ? ` @ ${showWt(b.lb)} ${unitName()}` : ''}</b></li>`).join('')}
         </ul>
         <button class="btn primary big" id="deck-setup">Set-up Workout</button>
         <button class="btn ghost" data-go="baseline">${due ? 'Take this week\'s baseline test' : 'Retest baseline'}</button>
       </section>`}
   `;
   const ds = document.getElementById('deck-setup');
-  if (ds) ds.onclick = () => { render.mode = 'deck'; go('setup'); };
+  if (ds) ds.onclick = () => startSetup('deck');
 }
 
 function baseline() {
@@ -831,8 +1154,9 @@ function baseline() {
     <header class="top"><button class="back" data-go="home">‹ Back</button><h1>Baseline test</h1>
       <p class="muted">One max set of each move, in good form. Stop at the first rep where form breaks. The last clean rep is your number.</p></header>
     <form class="panel" id="bf">
-      ${BASELINE_FIELDS.map(f => `<label class="field"><span><i style="color:${SUITS[f.suit].color}">${SUITS[f.suit].symbol}</i> ${f.label}</span>
-        <input type="number" inputmode="numeric" min="1" max="999" name="${f.key}" value="${b[f.key] || ''}" required>
+      ${BASELINE_FIELDS.map(f => `<label class="field"><span><i style="color:${SUITS[f.suit].color}">${SUITS[f.suit].symbol}</i> ${f.key === 'lb' ? `Curl weight (${unitName()})` : f.label}</span>
+        ${f.key === 'lb' ? `<input type="number" inputmode="decimal" step="any" min="0.5" max="999" name="lb" value="${b.lb ? showWt(b.lb) : ''}" required>`
+          : `<input type="number" inputmode="numeric" min="1" max="999" name="${f.key}" value="${b[f.key] || ''}" required>`}
         <small class="muted">${f.hint}</small></label>`).join('')}
       <button class="btn primary big" type="submit">Save baseline</button>
     </form>`;
@@ -840,25 +1164,138 @@ function baseline() {
     e.preventDefault();
     const fd = new FormData(e.target);
     const nb = { date: new Date().toISOString() };
-    for (const f of BASELINE_FIELDS) nb[f.key] = Math.max(1, Math.round(+fd.get(f.key)));
+    for (const f of BASELINE_FIELDS) nb[f.key] = f.key === 'lb' ? Math.max(1, readWt(fd.get('lb'))) : Math.max(1, Math.round(+fd.get(f.key)));
     db.baselines.push(nb); save();
     toast(['Baseline saved']); go('home');
   };
 }
 
+// The Shuffled screen: this mode's highlights, quick settings (Normal + saved setups), optional Adjust settings, Begin.
+// The deck is dealt when Begin is tapped, so changing settings here costs nothing.
+function startSetup(mode) {
+  render.mode = mode; render.ws = wsNorm(); render.wsFrom = null; render.wsOpen = false; render.wsSec = 'rest';
+  go('setup');
+}
 function setup() {
-  const mode = render.mode || 'deck';
-  db.game = newGame(mode, db.classicLb); save();
+  const mode = render.mode || 'deck', ws = render.ws = wsNorm(render.ws), st = modeStats(mode), open = render.wsOpen;
+  const defLb = mode === 'classic' ? db.classicLb : (currentBaseline() || {}).lb;
+  const from = render.wsFrom && wsSet(render.wsFrom);
+  const custom = from ? !wsSame(ws, from.ws) : !wsSame(ws, WS_NORMAL);
+  const chip = (id, name, on) => `<button class="${on ? 'on' : ''}" data-qs="${id}">${esc(name)}</button>`;
+  const seg = (k, opts, cls = '') => `<div class="seg ${cls}">${opts.map(([v, l]) => `<button class="${ws[k] === v ? 'on' : ''}" data-ws="${k}" data-val="${v}">${l}</button>`).join('')}</div>`;
+  const tog = (k, label, sub = '') => `<label class="switch"><span>${label}${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" data-ws="${k}"${ws[k] ? ' checked' : ''}><i></i></label>`;
+  const row = (label, inner, sub = '') => `<div class="wsrow"><b>${label}${sub ? ` <small>${sub}</small>` : ''}</b>${inner}</div>`;
+  const sec = (k, title, sum, body) => `<button class="acc${render.wsSec === k ? ' open' : ''}" data-wsec="${k}"><span><b>${title}</b><small>${sum}</small></span><i>›</i></button>${render.wsSec === k ? `<div class="accbody">${body}</div>` : ''}`;
+  const lbNow = ws.lb || defLb;
+  const tags = wsTags(ws);
+  const settingsPanel = `<section class="panel wspanel">
+    ${sec('rest', 'Rest &amp; timers', `${ws.rest ? `Rest ${ws.rest}s` : 'No rest'} · chime ${ws.chime ? 'on' : 'off'} · auto-start ${ws.auto ? 'on' : 'off'}`,
+      row('Rest between cards', seg('rest', [[0, 'Off'], [15, '15s'], [30, '30s'], [45, '45s'], [60, '60s'], [90, '90s']], 'seg6'), 'tap to skip')
+      + tog('chime', 'Chime when rest ends', ws.rest ? '' : 'Turn on a rest timer to use this')
+      + tog('auto', 'Auto-start timed cards', 'Planks, wall sits and holds start when the card flips'))}
+    ${sec('deck', 'The deck', `${deckCount(ws)} cards · ${ws.suits.length} of 5 suits · wildcards ${ws.wild ? 'in' : 'out'}`,
+      row('Suits in play', `<div class="wchips">${Object.keys(SUITS).map(x => `<button class="${ws.suits.includes(x) ? '' : 'off'}" style="color:${SUITS[x].color}" data-wsuit="${x}">${SUITS[x].symbol}<small>${SUIT_SHORT[x]}</small></button>`).join('')}</div>`, `${ws.suits.length} of 5`)
+      + row('Deck size', seg('size', [['full', `Full ${deckCount(ws, 'full')}`], ['half', `Half ${deckCount(ws, 'half')}`], ['quick', `Quick ${deckCount(ws, 'quick')}`]], 'seg3'))
+      + tog('wild', 'Wildcards', 'Finisher and Double Down'))}
+    ${sec('challenge', 'Challenge', `${showWt(lbNow || 0)} ${unitName()} · ${ws.pct}% reps · ${ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : ws.skips + ' skips'}`,
+      `<div class="switch static"><span>Dumbbell weight<small>${ws.lb ? `Usually ${showWt(defLb)} ${unitName()}` : mode === 'classic' ? 'The weight you picked for this workout' : 'Your baseline weight'}</small></span>
+        <div class="wstep"><button data-wstep="-1" aria-label="Lighter">−</button><b>${showWt(lbNow || 0)} ${unitName()}</b><button data-wstep="1" aria-label="Heavier">+</button></div></div>`
+      + row('Rep intensity', seg('pct', [[75, '75%'], [100, '100%'], [125, '125%']], 'seg3'), 'points scale too')
+      + row('Skip limit', seg('skips', [[-1, 'Unlimited'], [3, '3'], [0, 'None']], 'seg3')))}
+    ${tags.length ? `<p class="wstagnote">This hand will be tagged <b>${esc(tags.join(' · '))}</b> in your history.</p>` : ''}
+    ${custom || from ? '<button class="wsreset" data-qs="normal">Back to Normal</button>' : ''}</section>`;
   $app.innerHTML = `
-    <header class="top"><div class="suits">${suitDots()}</div><h1>Deck shuffled</h1>
-      <p class="muted">${mode === 'classic' ? 'The Classic: 52 cards are ready. The number on each card is your reps' : '52 cards are ready, with this week\'s reps filled in'}. Finish the whole deck for a +50 clean deck bonus, or stop whenever you like.</p></header>
-    <section class="panel center">
-      ${CARD_BACKS[mode] ? `<img class="deckimg" src="${CARD_BACKS[mode]}" alt="Card back">` : `<div class="deckback"><span>${suitDots()}</span></div>`}
-      <button class="btn primary big" id="begin">Begin</button>
-      <button class="btn ghost" id="cancel">Cancel</button>
-    </section>`;
-  document.getElementById('begin').onclick = () => { db.game.flipped = true; save(); go('play'); };
-  document.getElementById('cancel').onclick = () => { db.game = null; save(); go(mode === 'classic' ? 'classic' : 'home'); };
+    <header class="top shead"><div><small>${MODES[mode].name}</small><h1>Shuffled</h1><p>Cut the deck. Begin.</p></div>
+      <div class="sfan" aria-hidden="true"><span style="color:${SUITS.U.color}">${SUITS.U.symbol}</span><span style="color:${SUITS.A.color}">${SUITS.A.symbol}</span><span style="color:${SUITS.G.color}">${SUITS.G.symbol}</span></div></header>
+    <section class="panel hlwrap"><div class="hlcard"><img src="${CARD_BACKS[mode]}" alt="Card back"><p class="muted small">${deckCount(ws)} cards ready</p></div>
+      <div class="hlside"><div class="wslbl">Your ${mode === 'classic' ? 'Classic' : 'Deck'} stats</div><div class="hlgrid">
+        <div><small>Best score</small><b>${n0(st.best)}</b></div><div><small>Best combo</small><b>${st.combo}</b></div>
+        <div><small>Clean decks</small><b>${st.clean}</b></div><div><small>Times played</small><b>${st.played}</b></div></div></div></section>
+    <section class="panel"><div class="wslbl">Quick settings</div>
+      <div class="qs">${chip('normal', 'Normal', !from && !custom)}${wsSets().map(x => chip(x.id, x.name, from && from.id === x.id && !custom)).join('')}${custom ? '<button class="on cus" data-qs="custom">Custom</button>' : ''}</div>
+      ${open ? '' : `<p class="muted small qsum">${esc(wsSummary(ws))}</p>`}
+      ${wsSets().length && !open ? '<p class="muted small qhint">Press and hold a saved setup to rename or delete it.</p>' : ''}</section>
+    ${open ? settingsPanel : `<button class="panel adjust" id="ws-open"><span><b>Adjust settings</b><small>Rest timer, suits, deck size, weight and more</small></span><i>›</i></button>`}
+    <button class="btn primary big" id="begin">Begin</button>
+    <button class="btn ghost" id="cancel">Cancel</button>
+    <div id="modal"></div>`;
+  document.getElementById('begin').onclick = () => {
+    db.game = newGame(mode, db.classicLb, render.ws, render.wsFrom); db.game.flipped = true; save();
+    Sfx.play('shuffle'); play.delay = 0.7; go('play');
+  };
+  document.getElementById('cancel').onclick = () => go(mode === 'classic' ? 'classic' : 'home');
+  const o = document.getElementById('ws-open'); if (o) o.onclick = () => { render.wsOpen = true; refreshSetup(); };
+  wireQsHold();
+}
+// Redraw the Shuffled screen without jumping back to the top.
+function refreshSetup() { const y = window.scrollY; setup(); window.scrollTo(0, y); }
+function setupClick(e) {
+  const q = e.target.closest('[data-qs]');
+  if (q) {
+    if (wireQsHold.fired) { wireQsHold.fired = false; return true; }
+    const id = q.dataset.qs;
+    if (id === 'normal') { render.ws = wsNorm(); render.wsFrom = null; }
+    else if (id !== 'custom' && wsSet(id)) { render.ws = wsNorm(wsSet(id).ws); render.wsFrom = id; }
+    refreshSetup(); return true;
+  }
+  const a = e.target.closest('[data-wsec]');
+  if (a) { render.wsSec = render.wsSec === a.dataset.wsec ? '' : a.dataset.wsec; refreshSetup(); return true; }
+  const b = e.target.closest('button[data-ws]');
+  if (b) { const k = b.dataset.ws, v = b.dataset.val; render.ws[k] = typeof WS_NORMAL[k] === 'number' ? +v : v; refreshSetup(); return true; }
+  const su = e.target.closest('[data-wsuit]');
+  if (su) {
+    const x = su.dataset.wsuit, cur = render.ws.suits;
+    if (cur.includes(x) && cur.length === 1) { toast(['Keep at least one suit in play']); return true; }
+    render.ws.suits = Object.keys(SUITS).filter(k => k === x ? !cur.includes(k) : cur.includes(k)).join('');
+    refreshSetup(); return true;
+  }
+  const w = e.target.closest('[data-wstep]');
+  if (w) {
+    const def = render.mode === 'classic' ? db.classicLb : (currentBaseline() || {}).lb;
+    const step = unitName() === 'kg' ? 1 : 2.5, cur = +showWt(render.ws.lb || def || 0);
+    const lb = Math.max(1, readWt(Math.max(step, cur + step * +w.dataset.wstep)));
+    render.ws.lb = Math.abs(lb - def) < 0.3 ? null : lb;
+    refreshSetup(); return true;
+  }
+  return false;
+}
+document.addEventListener('change', e => {
+  const i = e.target.closest('input[data-ws]'); if (!i || render.view !== 'setup') return;
+  render.ws[i.dataset.ws] = i.checked; refreshSetup();
+});
+// Press and hold a saved setup's chip to rename or delete it.
+function wireQsHold() {
+  $app.querySelectorAll('.qs [data-qs^="ws"]').forEach(b => {
+    let t = null;
+    const stop = () => { clearTimeout(t); t = null; };
+    b.addEventListener('pointerdown', () => { wireQsHold.fired = false; t = setTimeout(() => { wireQsHold.fired = true; wsManage(b.dataset.qs); }, 550); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  });
+}
+// Sheet for one saved setup: rename it or delete it. Used from the Shuffled screen and Settings > Workout.
+function wsManage(id, confirmDel) {
+  const x = wsSet(id), m = document.getElementById('modal'); if (!x || !m) return;
+  m.innerHTML = `<div class="modal"><div class="sheet">
+    ${confirmDel ? `<h2>Delete "${esc(x.name)}"?</h2><p class="muted small">It comes off your quick settings. Workouts you already played with it stay in your history.</p>
+      <button class="btn danger" id="wsm-del2">Yes, delete it</button><button class="btn ghost" id="wsm-close">Cancel</button>`
+    : `<h2>${esc(x.name)}</h2><p class="muted small">${esc(wsSummary(x.ws))}</p>
+      <form id="wsm-form"><label class="field"><span>Name</span><input class="email" name="n" maxlength="24" value="${esc(x.name)}" required></label>
+      <button class="btn primary" type="submit">Save name</button></form>
+      <button class="btn danger" id="wsm-del">Delete</button><button class="btn ghost" id="wsm-close">Close</button>`}</div></div>`;
+  const close = () => { m.innerHTML = ''; };
+  m.querySelector('#wsm-close').onclick = close;
+  m.querySelector('.modal').onclick = e => { if (e.target.classList.contains('modal')) close(); };
+  if (confirmDel) m.querySelector('#wsm-del2').onclick = () => {
+    deleteWsSet(id); if (render.wsFrom === id) render.wsFrom = null; close(); toast([`Deleted ${x.name}`]); render.view === 'setup' ? refreshSetup() : render();
+  };
+  else {
+    m.querySelector('#wsm-del').onclick = () => wsManage(id, true);
+    m.querySelector('#wsm-form').onsubmit = e => {
+      e.preventDefault(); const n = e.target.n.value.trim().slice(0, 24); if (!n) return;
+      saveWsSet(n, null, id); close(); toast(['Renamed']); render.view === 'setup' ? refreshSetup() : render();
+    };
+  }
 }
 
 function play() {
@@ -866,18 +1303,21 @@ function play() {
   if (!g) return go('menu');
   if (!g.flipped) { g.flipped = true; save(); }
   if (g.deck.length === 0) { finishGame(g); return go('results'); }
+  if (g.restUntil && g.restUntil > Date.now()) return restView(g);
+  g.restUntil = 0;
+  const ws = wsNorm(g.ws), skipsLeft = ws.skips < 0 ? Infinity : Math.max(0, ws.skips - g.skips);
   const isRepeat = !!g.repeat;
   const id = isRepeat ? g.repeat : g.deck[0];
   const c = cardInfo(id, g.mode);
-  const lab = cardLabel(id, g.baseline, g.doubleNext && !isRepeat, g.mode);
+  const lab = cardLabel(id, g.baseline, g.doubleNext && !isRepeat, g.mode, ws.pct);
   const left = g.deck.length - 1;
   // Timed cards (planks, wall sit, farmer's hold) get a countdown timer, in the style picked in Settings.
   const secs = c.type && c.type.startsWith('sec') ? parseInt(lab.main, 10) : 0;
   $app.innerHTML = `
-    <div class="scorebar"><div><b>${g.points}</b><small>points</small></div><div><b>${g.done.length}</b><small>of 52 done</small></div><div><b>${left}</b><small>left</small></div></div>
+    ${scorebar(g, left)}
     ${g.doubleNext && !isRepeat ? `<p class="banner dd">Double Down! Reps and points are doubled on this card.</p>` : ''}
     ${isRepeat ? `<p class="banner dd">Double Down was the last card. Do another set of this card.</p>` : ''}
-    <div class="card flip${secs && timerPref().style === 'integrated' ? ' timed' : ''}">
+    <div class="card flip${secs && timerPref().style === 'integrated' ? ' timed' : ''}${!pref().howTo && id[0] !== 'W' ? ' nohow' : ''}">
       <img src="${cardImage(id, g.mode)}" alt="${esc(c.name)}">
       <div class="pill${lab.main.length > 14 ? ' long' : ''}">${esc(lab.main)}</div>
       <div class="sub">${esc(lab.sub)}</div>
@@ -886,14 +1326,29 @@ function play() {
     <div class="actions">
       <button class="btn primary big" id="done">${id === 'W2' && !isRepeat ? 'Got it, flip next card' : 'Done, next card'}</button>
       <div class="two">
-        <button class="btn ghost" id="skip">Skip</button>
+        <button class="btn ghost" id="skip"${skipsLeft ? '' : ' disabled'}>${!skipsLeft ? (ws.skips === 0 ? 'No skips' : 'No skips left') : skipsLeft < Infinity ? `Skip (${skipsLeft} left)` : 'Skip'}</button>
         <button class="btn ghost" id="end">End workout</button>
       </div>
     </div>
     <div id="modal"></div>`;
   if (secs) Timer.wire(secs, c);
-  document.getElementById('done').onclick = () => { Timer.stop(); const t = completeCurrent(g); save(); toast(t); render(); };
-  document.getElementById('skip').onclick = () => { const t = skipCurrent(g); save(); toast(t.length ? t : ['Skipped. Card moved to the bottom']); render(); };
+  // A new card on screen: flip sound, or the wildcard sound. play.delay lets a bonus/skip/shuffle sound go first.
+  const key = `${g.done.length}-${g.skips}-${g.deck.length}-${id}`;
+  const fresh = play.key !== key;
+  if (fresh) { play.key = key; Sfx.play(id[0] === 'W' && !isRepeat ? 'wild' : 'flip', play.delay || 0); }
+  play.delay = 0;
+  // Auto-start timed cards (Adjust settings): the countdown starts as soon as the card is up.
+  if (fresh && secs && ws.auto) Timer.start(secs, c);
+  document.getElementById('done').onclick = () => {
+    const wasW2 = id === 'W2' && !isRepeat;
+    Timer.stop(); const n = g.log.length, t = completeCurrent(g);
+    // Rest timer between cards (not after Double Down, which is just an instruction, and not after the last card).
+    if (ws.rest && !wasW2 && g.deck.length) g.restUntil = Date.now() + ws.rest * 1000;
+    save();
+    if (g.log.slice(n).some(l => l.bonus)) { Sfx.play('bonus'); Sfx.buzz('bonus', [60, 40, 90]); play.delay = 0.45; }
+    toast(t); render();
+  };
+  document.getElementById('skip').onclick = () => { if (!skipsLeft) return; const t = skipCurrent(g); save(); Sfx.play('skip'); play.delay = 0.25; toast(t.length ? t : ['Skipped. Card moved to the bottom']); render(); };
   document.getElementById('end').onclick = () => {
     document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
       <h2>End workout?</h2><p>Did you finish the card that's showing (${esc(c.name)})?</p>
@@ -902,6 +1357,45 @@ function play() {
       <button class="btn ghost" id="keep">Keep playing</button></div></div>`;
     document.getElementById('yes').onclick = () => { completeCurrent(g); finishGame(g); go('results'); };
     document.getElementById('no').onclick = () => { finishGame(g); go('results'); };
+    document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };
+  };
+}
+
+const scorebar = (g, left) => `<div class="scorebar"><div><b>${g.points}</b><small>points</small></div><div><b>${g.done.length}</b><small>of ${g.total || 52} done</small></div><div><b>${left}</b><small>left</small></div></div>`;
+// Rest between cards (Adjust settings > Rest timer). Counts down, chimes if asked, then flips the next card. Tap to skip.
+const Rest = { iv: null, stop() { clearInterval(Rest.iv); Rest.iv = null; } };
+function restView(g) {
+  const ws = wsNorm(g.ws), total = ws.rest || 1;
+  $app.innerHTML = `
+    ${scorebar(g, g.deck.length)}
+    <section class="restbox"><small>Rest</small>
+      <div class="dial">${Timer.ring(220, 1, 10)}<b id="rest-n"></b></div>
+      <p>Next card coming up</p></section>
+    <div class="actions">
+      <button class="btn primary big" id="rest-skip">Skip rest</button>
+      <div class="two"><button class="btn ghost" id="rest-add">+15 sec</button><button class="btn ghost" id="end">End workout</button></div>
+    </div>
+    <div id="modal"></div>`;
+  const tick = () => {
+    const ms = g.restUntil - Date.now(), n = document.getElementById('rest-n'), arc = $app.querySelector('.restbox .arc');
+    if (!n) return Rest.stop();
+    if (ms <= 0) {
+      Rest.stop(); g.restUntil = 0; save();
+      if (ws.chime) { Sfx.play('rest'); Sfx.buzz('zero', [150, 80, 150]); play.delay = 0.5; }
+      return render();
+    }
+    n.textContent = Timer.fmt(Math.ceil(ms / 1000));
+    if (arc) arc.style.strokeDashoffset = arc.dataset.c * (1 - Math.min(1, ms / (total * 1000)));
+  };
+  Rest.stop(); Rest.iv = setInterval(tick, 200); tick();
+  document.getElementById('rest-skip').onclick = () => { Rest.stop(); g.restUntil = 0; save(); render(); };
+  document.getElementById('rest-add').onclick = () => { g.restUntil += 15000; save(); tick(); };
+  document.getElementById('end').onclick = () => {
+    document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
+      <h2>End workout?</h2><p>Your last card already counted.</p>
+      <button class="btn primary" id="yes">End workout</button>
+      <button class="btn ghost" id="keep">Keep going</button></div></div>`;
+    document.getElementById('yes').onclick = () => { Rest.stop(); finishGame(g); go('results'); };
     document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };
   };
 }
@@ -927,12 +1421,12 @@ const Timer = {
   },
   wire(secs, c) { document.getElementById('tgo').onclick = () => Timer.start(secs, c); },
   // Sounds: a short tick for 3-2-1 and a triple beep at the end. The audio is unlocked by the Start tap (needed on iPhone).
-  beep(freq, len, at = 0) { const x = Timer.ctx; if (!x) return; const o = x.createOscillator(), g = x.createGain(), t0 = x.currentTime + at;
+  beep(freq, len, at = 0) { if (!Sfx.on('beeps')) return; const x = Timer.ctx; if (!x) return; const o = x.createOscillator(), g = x.createGain(), t0 = x.currentTime + at;
     o.frequency.value = freq; o.type = 'sine'; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.4, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
     o.connect(g); g.connect(x.destination); o.start(t0); o.stop(t0 + len + 0.02); },
   start(secs, c) {
     Timer.stop();
-    try { Timer.ctx = Timer.ctx || new (window.AudioContext || window.webkitAudioContext)(); Timer.ctx.resume(); } catch (e) {}
+    Timer.ctx = Sfx.audio();
     try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => Timer.lock = l).catch(() => {}); } catch (e) {}
     const full = timerPref().style !== 'integrated', lead = timerPref().leadIn ? 3 : 0;
     if (full) {
@@ -948,7 +1442,7 @@ const Timer = {
     if (!T.full && !document.getElementById('tstrip')) return Timer.stop();
     const left = Math.max(0, Math.ceil((T.end - Date.now()) / 1000)), arc = Timer.el('.arc'), num = Timer.el(T.full ? '.dial b' : '.tx b');
     if (T.phase === 'lead') {
-      if (left !== T.last && left > 0) { Timer.beep(660, 0.12); if (navigator.vibrate) navigator.vibrate(40); }
+      if (left !== T.last && left > 0) { Timer.beep(660, 0.12); Sfx.buzz('lead', 40); }
       num.textContent = left || 'Go'; num.classList.add('lead'); if (arc) arc.style.strokeDashoffset = 0;
       if (T.full) Timer.el('.hint').textContent = left ? `Starting in ${left}…` : '';
       T.last = left;
@@ -964,7 +1458,7 @@ const Timer = {
   },
   finish() {
     const T = Timer.t; clearInterval(T.iv); T.phase = 'done';
-    [0, 0.3, 0.6].forEach(d => Timer.beep(1046, 0.22, d)); if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 300]);
+    [0, 0.3, 0.6].forEach(d => Timer.beep(1046, 0.22, d)); Sfx.buzz('zero', [200, 100, 200, 100, 300]);
     const num = Timer.el(T.full ? '.dial b' : '.tx b'); num.textContent = 'Time!'; num.classList.add('time');
     if (T.full) Timer.el('.hint').textContent = T.c.type === 'secSide' ? 'Switch sides and go again, or move on.' : 'Beep! Nice hold.';
     else Timer.el('.tx small').textContent = `${T.secs} seconds done`;
@@ -1006,15 +1500,42 @@ function results() {
   if (!r) return go('menu');
   const bonus = r.log.filter(l => l.bonus && l.pts !== 0);
   $app.innerHTML = `
-    <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1><p class="muted">${modeName(r)}</p></header>
+    <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1><p class="muted">${modeName(r)}${wsTags(r.ws).length ? ` · ${esc(wsTags(r.ws).join(' · '))}` : ''}</p></header>
     <section class="panel center">
       <div class="bigscore"><b>${r.points}</b><span>points</span></div>
-      <div class="bigscore small"><b>${r.cards} / 52</b><span>cards completed</span></div>
+      <div class="bigscore small"><b>${r.cards} / ${r.total || 52}</b><span>cards completed</span></div>
       ${r.skips ? `<p class="muted">${r.skips} skip${r.skips > 1 ? 's' : ''}</p>` : ''}
     </section>
     ${bonus.length ? `<section class="panel"><h2>Bonuses and penalties</h2>${bonus.map(l => `<div class="row"><span>${esc(l.note)}</span><b>${l.pts > 0 ? '+' : ''}${l.pts}</b></div>`).join('')}</section>` : ''}
-    <section class="panel"><button class="btn primary big" data-go="menu">Main menu</button></section>`;
+    <section class="panel"><button class="btn primary big" data-go="menu">Main menu</button></section>
+    <div id="modal"></div>`;
   render.view = null;
+  if (r.ask && signedIn) askSaveSheet(r);
+}
+// After a workout with changed settings: save them as a named quick setting, or update the saved setup they came from.
+function askSaveSheet(r, asNew) {
+  const m = document.getElementById('modal'); if (!m) return;
+  const from = r.ws && db.game == null && r.wsFrom ? wsSet(r.wsFrom) : null;
+  const done = msg => { r.ask = null; save(); m.innerHTML = ''; if (msg) toast([msg]); };
+  const pills = wsTags(r.ws).concat(r.ws.rest ? [`Rest ${r.ws.rest}s`] : [], r.ws.rest && r.ws.chime ? ['Chime on'] : [], r.ws.auto ? ['Auto-start'] : []);
+  if (r.ask === 'update' && from && !asNew) {
+    m.innerHTML = `<div class="modal"><div class="sheet wsheet"><h2>You changed "${esc(from.name)}"</h2>
+      <p class="muted small center">Keep these changes for next time?</p><div class="wpills">${pills.map(x => `<span>${esc(x)}</span>`).join('')}</div>
+      <button class="btn primary" id="as-up">Update "${esc(from.name)}"</button><button class="btn" id="as-new">Save as a new one</button><button class="btn ghost" id="as-no">Keep it as it was</button></div></div>`;
+    m.querySelector('#as-up').onclick = () => { saveWsSet(null, r.ws, from.id); done(`Updated ${from.name}`); };
+    m.querySelector('#as-new').onclick = () => askSaveSheet(r, true);
+    m.querySelector('#as-no').onclick = () => done();
+    return;
+  }
+  const guess = (wsTags(r.ws).slice(0, 2).join(' · ') || (r.ws.rest ? `Rest ${r.ws.rest}s` : 'My setup')).slice(0, 24);
+  m.innerHTML = `<div class="modal"><div class="sheet wsheet"><h2>Save these settings?</h2>
+    <p class="muted small center">You changed the settings for this workout. Save them to use again with one tap.</p>
+    <div class="wpills">${pills.map(x => `<span>${esc(x)}</span>`).join('')}</div>
+    <form id="as-form"><label class="field"><span>Name</span><input class="email" name="n" maxlength="24" value="${esc(guess)}" required></label>
+    <button class="btn primary" type="submit">Save to quick settings</button></form>
+    <button class="btn ghost" id="as-no">No thanks</button></div></div>`;
+  m.querySelector('#as-form').onsubmit = e => { e.preventDefault(); const n = e.target.n.value.trim().slice(0, 24); if (!n) return; saveWsSet(n, r.ws); done(`Saved ${n} to quick settings`); };
+  m.querySelector('#as-no').onclick = () => done();
 }
 
 // ---------- One workout's page ("Laid-out Hand"): the cards you played fanned out, stat tiles, then play by play ----------
@@ -1041,11 +1562,16 @@ function hand() {
     + extras.map(a => `<div class="row hp-row">${addLine(a)}</div>`).join('');
   $app.innerHTML = `
     <header class="top">${backTo('mydeck', 'MyDeck')}<div class="orn"><i></i><b>✦</b><h1>${MON[d.getMonth()]} ${d.getDate()}</h1><b>✦</b><i></i></div>
-      <p class="hp-sub">${modeName(h)} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p></header>
+      <p class="hp-sub">${modeName(h)}${wsTags(h.ws).length ? ` · ${esc(wsTags(h.ws).join(' · '))}` : ''} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p></header>
     ${n ? `<div class="hp-fan">${fan}</div>` : ''}
     <div class="hp-tiles"><div><b>${n0(h.points)}</b><small>Points</small></div><div><b>${h.cards}</b><small>Cards</small></div><div><b>${h.skips || 0}</b><small>Skips</small></div><div><b>${bestRunOf(h)}</b><small>Best combo</small></div></div>
-    <section class="panel"><h2>Play by play</h2>${rows || '<p class="muted small">Card-by-card detail is only kept for your 50 most recent workouts.</p>'}</section>`;
+    <section class="panel"><h2>Play by play</h2>${rows || '<p class="muted small">Card-by-card detail is only kept for your 50 most recent workouts.</p>'}</section>
+    ${render.confirmDelHand ? `<section class="panel confirm" id="hand-del-panel"><h2>Delete this workout?</h2>
+        <p class="small">This removes the ${MON[d.getMonth()]} ${d.getDate()} workout (${n0(h.points)} points, ${h.cards} cards) from your history and career stats. This can't be undone.</p>
+        <button class="btn danger" id="hand-del-yes">Yes, delete workout</button><button class="btn ghost" id="hand-del-no">Cancel</button></section>`
+      : `<button class="tile2 danger hand-del" id="hand-del"><b>Delete this workout</b><small>Remove it from your history</small></button>`}`;
   requestAnimationFrame(centerFan);
+  if (render.confirmDelHand) requestAnimationFrame(() => { const p = document.getElementById('hand-del-panel'); if (p) p.scrollIntoView({ block: 'center' }); });
 }
 // Centre the fanned hand in the open space between the title and the stat tiles.
 function centerFan() {
@@ -1060,8 +1586,8 @@ function history() {
   $app.innerHTML = `
     <header class="top"><button class="back" data-go="mydeck">‹ MyDeck</button><h1>Workout history</h1></header>
     <section class="panel">${db.history.map(historyRow).join('') || '<p class="muted">No workouts yet.</p>'}</section>
-    <section class="panel"><h2>Baseline history</h2>${db.baselines.slice().reverse().map(b => `<div class="row"><span>${fmtDate(b.date)}</span><span class="small">${b.push} · ${b.sit} · ${b.bridge} · ${b.curl}@${b.lb} · ${b.squat}</span></div>`).join('')}
-    <p class="muted small">Push-ups · sit-ups · bridges · curls@lb · squats</p></section>`;
+    <section class="panel"><h2>Baseline history</h2>${db.baselines.slice().reverse().map(b => `<div class="row"><span>${fmtDate(b.date)}</span><span class="small">${b.push} · ${b.sit} · ${b.bridge} · ${b.curl}@${showWt(b.lb)} · ${b.squat}</span></div>`).join('')}
+    <p class="muted small">Push-ups · sit-ups · bridges · curls@${unitName()} · squats</p></section>`;
 }
 
 
@@ -1123,16 +1649,34 @@ document.addEventListener('click', e => {
     db.baselines = all ? [] : db.baselines.filter(x => x.date >= latest.date);
     render.baseDel = null; save(); render(); toast([all ? 'All baselines deleted' : 'Previous baselines deleted']); return;
   }
+  if (e.target.closest('#hand-del')) { render.confirmDelHand = true; render(); return; }
+  if (e.target.closest('#hand-del-no')) { render.confirmDelHand = false; render(); return; }
+  if (e.target.closest('#hand-del-yes')) {
+    // Remember the deleted workout so syncing doesn't bring it back from other devices.
+    const date = render.handDate;
+    db.history = db.history.filter(x => x.date !== date);
+    db.deletedWorkouts = [...new Set([...(db.deletedWorkouts || []), date])];
+    render.confirmDelHand = false; save(); go('mydeck'); toast(['Workout deleted']); return;
+  }
   if (e.target.closest('#clear-yes')) {
     // Remember when history was cleared so syncing doesn't bring old workouts back from other devices.
     db.history = []; db.clearedAt = new Date().toISOString(); render.confirmClear = false; save(); render(); toast(['History cleared']); return;
   }
   const ts = e.target.closest('[data-timer-style]'); if (ts) { setTimerPref('style', ts.dataset.timerStyle); return; }
+  if (render.view === 'setup' && setupClick(e)) return;
+  const wm = e.target.closest('[data-wsm]'); if (wm) { wsManage(wm.dataset.wsm); return; }
+  const sp = e.target.closest('[data-set]'); if (sp && !dealing) { openSetPage(sp.dataset.set); return; }
+  const pv = e.target.closest('button[data-pref]');
+  if (pv) { setPref(pv.dataset.pref, pv.dataset.val); [...pv.parentNode.children].forEach(b => b.classList.toggle('on', b === pv)); return; }
+  if (e.target.closest('#export-hist')) { exportHistory(); return; }
+  if (e.target.closest('#del-acct')) { render.delAcct = 'confirm'; render(); return; }
+  if (e.target.closest('#del-no')) { render.delAcct = null; render(); return; }
+  if (e.target.closest('#del-yes')) { deleteAccount(); return; }
   if (e.target.id === 'timer-lead') { setTimerPref('leadIn', e.target.checked); return; }
   const t = e.target.closest('[data-go]');
   if (!t || dealing) return;
-  if (t.dataset.go === 'hand') render.handDate = t.dataset.date;
-  const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (t.dataset.go === 'hand') { render.handDate = t.dataset.date; render.confirmDelHand = false; }
+  const motion = motionOn();
   if (motion && t.classList.contains('flipcard')) dealToFlip(t);
   else if (motion && render.view === 'flip' && t.dataset.go === 'menu') dropToMenu();
   else if (motion && $app.querySelector('.menuhead') && t.dataset.go === 'mydeck') dealToDeck();
@@ -1146,7 +1690,41 @@ document.addEventListener('click', e => {
   else go(t.dataset.go);
 });
 
+// Settings switches: save right away, and dim the advanced rows when a master switch is off. No redraw, so the page keeps its scroll.
+document.addEventListener('change', e => {
+  const i = e.target.closest('input[data-pref]'); if (!i) return;
+  const path = i.dataset.pref; setPref(path, i.checked);
+  if (path === 'sound' || path === 'vibrate') {
+    $app.querySelectorAll(`input[data-pref^="${path === 'sound' ? 'sounds.' : 'vibes.'}"]`).forEach(x => { x.disabled = !i.checked; x.closest('.switch').classList.toggle('off', !i.checked); });
+    if (i.checked && path === 'sound') Sfx.play('flip'); if (i.checked && path === 'vibrate' && navigator.vibrate) navigator.vibrate(60);
+  }
+  if (i.checked && path.startsWith('sounds.')) { const n = path.slice(7); if (n === 'beeps') { Timer.ctx = Sfx.audio(); Timer.beep(990, 0.25); } else Sfx.play(n); }
+  if (i.checked && path.startsWith('vibes.')) Sfx.buzz(path.slice(6), 60);
+});
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'fb-form') return;
+  e.preventDefault();
+  const ta = e.target.querySelector('textarea'), btn = e.target.querySelector('button');
+  render.fbDraft = ta.value; btn.disabled = true; btn.textContent = 'Sending…';
+  const ok = await sendFeedback(ta.value);
+  if (ok) { render.fbDraft = ''; if (render.setPage === 'feedback') openSetPage('help'); }
+  else { btn.disabled = false; btn.textContent = 'Send feedback'; }
+});
+function openSetPage(k) {
+  render.setPage = k || null; render.delAcct = null; render();
+  if (motionOn()) $app.querySelectorAll('.top,.panel,.cat,h2.label').forEach((el, i) =>
+    el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: i * 40, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
+}
+async function deleteAccount() {
+  if (!window.Sync) return toast(["Can't reach your account. Check your connection and try again"]);
+  render.delAcct = 'busy'; render();
+  const err = await Sync.deleteAccount();
+  if (err) { render.delAcct = 'confirm'; render(); toast([`Couldn't delete your account: ${err}`]); return; }
+  toast(['Your account was deleted']);
+}
+
 // Preload all card images so play works offline once opened.
 ALL_IDS.forEach(id => { for (const m of ['deck', 'classic']) { const i = new Image(); i.src = cardImage(id, m); } });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+applyPrefs();
 render();
