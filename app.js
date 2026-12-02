@@ -377,6 +377,34 @@ function timerPanel() {
     <label class="switch"><span>3-2-1 countdown before it starts</span><input type="checkbox" id="timer-lead"${p.leadIn ? ' checked' : ''}><i></i></label></section>`;
 }
 
+// ---------- Your data: export workout history (CSV, one row per workout) ----------
+function historyCsv() {
+  const q = v => { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const rows = [['Date', 'Time', 'Mode', 'Points', 'Cards completed', 'Skips', 'Clean deck', 'Best combo']];
+  db.history.slice().reverse().forEach(h => {
+    const d = new Date(h.date), clean = h.log ? isClean(h) : h.clean, run = h.log ? bestRunOf(h) : h.run;
+    rows.push([d.toLocaleDateString('en-CA'), d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), modeName(h),
+      h.points, h.cards, h.skips || 0, clean ? 'Yes' : 'No', run || 0]);
+  });
+  return rows.map(r => r.map(q).join(',')).join('\r\n');
+}
+async function exportHistory() {
+  if (!db.history.length) return toast(['No workouts to export yet']);
+  const name = `the-deck-history-${new Date().toLocaleDateString('en-CA')}.csv`, blob = new Blob([historyCsv()], { type: 'text/csv' });
+  // Phones: open the share sheet (Save to Files, email, etc.). Elsewhere: a normal download.
+  try {
+    const file = new File([blob], name, { type: 'text/csv' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'The Deck workout history' }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+// ---------- Help: send feedback (opens a pre-filled email) ----------
+const FEEDBACK_EMAIL = '';   // set once Caleb confirms the address can be public
+function feedbackHref() {
+  return `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent('The Deck feedback')}`;
+}
+
 // ---------- login splash, sign in and sign up ----------
 const Splash = {
   el: () => document.getElementById('intro'),
