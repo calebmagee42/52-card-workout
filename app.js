@@ -227,7 +227,7 @@ function render() {
   ({ menu, flip, mydeck, settings, home, classic, baseline, setup, play, results, history, hand })[view]();
   window.scrollTo(0, 0);
 }
-function go(view) { render.view = view; render.confirmClear = false; render(); }
+function go(view) { if (typeof Timer !== 'undefined') Timer.stop(); render.view = view; render.confirmClear = false; render(); }
 
 const modeName = h => MODES[h.mode || 'deck'].name;
 const historyRow = h => `<div class="row"><span>${fmtDate(h.date)}<br><small class="muted">${modeName(h)}</small></span><span>${h.cards} / 52 cards</span><b>${h.points} pts</b></div>`;
@@ -362,7 +362,19 @@ function settings() {
     ${signedIn && window.Sync ? Sync.panel() : `<section class="panel"><h2>Playing as a guest</h2>
         <p class="muted small">Nothing is saved while you're a guest. Sign in or create an account to keep your workouts and baselines.</p>
         <button class="btn primary" id="guest-signin">Sign in or sign up</button></section>`}
+    ${timerPanel()}
     <section class="panel soon"><h2>More settings</h2><p class="muted small">Coming later</p></section>`;
+}
+// Workout timer preferences live on this device (with the rest of the local data; guests keep them until the app closes).
+function timerPref() { db.prefs = db.prefs || {}; return Object.assign({ style: 'full', leadIn: true }, db.prefs.timer); }
+function setTimerPref(k, v) { db.prefs = db.prefs || {}; db.prefs.timer = Object.assign(timerPref(), { [k]: v }); save(); render(); }
+function timerPanel() {
+  const p = timerPref(), seg = (v, label) => `<button class="${p.style === v ? 'on' : ''}" data-timer-style="${v}">${label}</button>`;
+  return `<section class="panel"><h2>Workout timer</h2>
+    <p class="muted small">Timed cards like planks and the wall sit get a countdown that beeps at the end.</p>
+    <div class="seg">${seg('full', 'Full screen')}${seg('integrated', 'Integrated')}</div>
+    <p class="muted small">${p.style === 'full' ? 'A big countdown fills the screen, easy to read from the floor.' : 'A slim timer bar sits under the card.'}</p>
+    <label class="switch"><span>3-2-1 countdown before it starts</span><input type="checkbox" id="timer-lead"${p.leadIn ? ' checked' : ''}><i></i></label></section>`;
 }
 
 // ---------- login splash, sign in and sign up ----------
@@ -859,15 +871,18 @@ function play() {
   const c = cardInfo(id, g.mode);
   const lab = cardLabel(id, g.baseline, g.doubleNext && !isRepeat, g.mode);
   const left = g.deck.length - 1;
+  // Timed cards (planks, wall sit, farmer's hold) get a countdown timer, in the style picked in Settings.
+  const secs = c.type && c.type.startsWith('sec') ? parseInt(lab.main, 10) : 0;
   $app.innerHTML = `
     <div class="scorebar"><div><b>${g.points}</b><small>points</small></div><div><b>${g.done.length}</b><small>of 52 done</small></div><div><b>${left}</b><small>left</small></div></div>
     ${g.doubleNext && !isRepeat ? `<p class="banner dd">Double Down! Reps and points are doubled on this card.</p>` : ''}
     ${isRepeat ? `<p class="banner dd">Double Down was the last card. Do another set of this card.</p>` : ''}
-    <div class="card flip">
+    <div class="card flip${secs && timerPref().style === 'integrated' ? ' timed' : ''}">
       <img src="${cardImage(id, g.mode)}" alt="${esc(c.name)}">
       <div class="pill${lab.main.length > 14 ? ' long' : ''}">${esc(lab.main)}</div>
       <div class="sub">${esc(lab.sub)}</div>
     </div>
+    ${secs ? Timer.markup(secs, c) : ''}
     <div class="actions">
       <button class="btn primary big" id="done">${id === 'W2' && !isRepeat ? 'Got it, flip next card' : 'Done, next card'}</button>
       <div class="two">
@@ -876,7 +891,8 @@ function play() {
       </div>
     </div>
     <div id="modal"></div>`;
-  document.getElementById('done').onclick = () => { const t = completeCurrent(g); save(); toast(t); render(); };
+  if (secs) Timer.wire(secs, c);
+  document.getElementById('done').onclick = () => { Timer.stop(); const t = completeCurrent(g); save(); toast(t); render(); };
   document.getElementById('skip').onclick = () => { const t = skipCurrent(g); save(); toast(t.length ? t : ['Skipped. Card moved to the bottom']); render(); };
   document.getElementById('end').onclick = () => {
     document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
@@ -889,6 +905,101 @@ function play() {
     document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };
   };
 }
+
+// ---------- Countdown timer for timed cards: "integrated" (a strip under the card) or "full" (fills the screen) ----------
+// Small line icons for the timer buttons, all drawn the same size as the button text.
+const TI = {
+  play: '<svg class="ti" viewBox="0 0 16 16"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"/></svg>',
+  pause: '<svg class="ti" viewBox="0 0 16 16"><rect x="4" y="3" width="2.6" height="10" rx=".8" fill="currentColor"/><rect x="9.4" y="3" width="2.6" height="10" rx=".8" fill="currentColor"/></svg>',
+  stop: '<svg class="ti" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  again: '<svg class="ti" viewBox="0 0 16 16"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3 2.2v3.4h3.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  clock: '<svg class="ti" viewBox="0 0 16 16"><circle cx="8" cy="9" r="5.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 6.4V9l1.8 1.2M6.4 1.8h3.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+};
+const Timer = {
+  t: null, ctx: null, lock: null,
+  ring(sz, frac, stroke) { const r = (sz - stroke) / 2, c = 2 * Math.PI * r;
+    return `<svg width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" aria-hidden="true"><circle cx="${sz / 2}" cy="${sz / 2}" r="${r}" fill="none" stroke="rgba(245,239,223,.15)" stroke-width="${stroke}"/>
+      <circle class="arc" cx="${sz / 2}" cy="${sz / 2}" r="${r}" fill="none" stroke="#c8a24a" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - frac)}" transform="rotate(-90 ${sz / 2} ${sz / 2})" data-c="${c}"/></svg>`; },
+  fmt: s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
+  markup(secs, c) {
+    if (timerPref().style === 'integrated') return `<div class="tstrip" id="tstrip">${Timer.ring(56, 1, 6)}<div class="tx"><b>${Timer.fmt(secs)}</b><small>${c.type === 'secSide' ? 'Each side' : 'Timer'}</small></div><button class="tbtn" id="tgo">${TI.play}Start</button></div>`;
+    return `<button class="tstart" id="tgo">${TI.clock}Start ${secs} sec timer</button>`;
+  },
+  wire(secs, c) { document.getElementById('tgo').onclick = () => Timer.start(secs, c); },
+  // Sounds: a short tick for 3-2-1 and a triple beep at the end. The audio is unlocked by the Start tap (needed on iPhone).
+  beep(freq, len, at = 0) { const x = Timer.ctx; if (!x) return; const o = x.createOscillator(), g = x.createGain(), t0 = x.currentTime + at;
+    o.frequency.value = freq; o.type = 'sine'; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.4, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+    o.connect(g); g.connect(x.destination); o.start(t0); o.stop(t0 + len + 0.02); },
+  start(secs, c) {
+    Timer.stop();
+    try { Timer.ctx = Timer.ctx || new (window.AudioContext || window.webkitAudioContext)(); Timer.ctx.resume(); } catch (e) {}
+    try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => Timer.lock = l).catch(() => {}); } catch (e) {}
+    const full = timerPref().style !== 'integrated', lead = timerPref().leadIn ? 3 : 0;
+    if (full) {
+      document.body.insertAdjacentHTML('beforeend', `<div class="tfull" id="tfull"><div class="nm">${esc(c.name)}</div><div class="sb">${lead ? 'Get in position' : `${secs} sec${c.type === 'secSide' ? ' · each side' : ''}`}</div>
+        <div class="dial">${Timer.ring(250, 1, 10)}<b></b></div><div class="hint"></div><div class="brow"></div></div>`);
+    }
+    Timer.t = { secs, c, full, phase: lead ? 'lead' : 'run', end: Date.now() + (lead || secs) * 1000, paused: 0, last: -1 };
+    Timer.t.iv = setInterval(Timer.tick, 100); Timer.tick(); Timer.buttons();
+  },
+  el(sel) { return document.querySelector((Timer.t && Timer.t.full ? '#tfull ' : '#tstrip ') + sel); },
+  tick() {
+    const T = Timer.t; if (!T || T.paused) return;
+    if (!T.full && !document.getElementById('tstrip')) return Timer.stop();
+    const left = Math.max(0, Math.ceil((T.end - Date.now()) / 1000)), arc = Timer.el('.arc'), num = Timer.el(T.full ? '.dial b' : '.tx b');
+    if (T.phase === 'lead') {
+      if (left !== T.last && left > 0) { Timer.beep(660, 0.12); if (navigator.vibrate) navigator.vibrate(40); }
+      num.textContent = left || 'Go'; num.classList.add('lead'); if (arc) arc.style.strokeDashoffset = 0;
+      if (T.full) Timer.el('.hint').textContent = left ? `Starting in ${left}…` : '';
+      T.last = left;
+      if (Date.now() >= T.end) { T.phase = 'run'; T.end = Date.now() + T.secs * 1000; T.last = -1; num.classList.remove('lead'); Timer.beep(990, 0.25);
+        if (T.full) { Timer.el('.sb').textContent = `${T.secs} sec${T.c.type === 'secSide' ? ' · each side' : ''}`; Timer.el('.hint').textContent = ''; }
+        Timer.buttons(); }
+      return;
+    }
+    const frac = Math.max(0, (T.end - Date.now()) / (T.secs * 1000));
+    num.textContent = Timer.fmt(left); if (arc) arc.style.strokeDashoffset = arc.dataset.c * (1 - frac);
+    if (!T.full) Timer.el('.tx small').textContent = 'Hold it…';
+    if (Date.now() >= T.end) Timer.finish();
+  },
+  finish() {
+    const T = Timer.t; clearInterval(T.iv); T.phase = 'done';
+    [0, 0.3, 0.6].forEach(d => Timer.beep(1046, 0.22, d)); if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 300]);
+    const num = Timer.el(T.full ? '.dial b' : '.tx b'); num.textContent = 'Time!'; num.classList.add('time');
+    if (T.full) Timer.el('.hint').textContent = T.c.type === 'secSide' ? 'Switch sides and go again, or move on.' : 'Beep! Nice hold.';
+    else Timer.el('.tx small').textContent = `${T.secs} seconds done`;
+    Timer.release(); Timer.buttons();
+  },
+  buttons() {
+    const T = Timer.t; if (!T) return;
+    const again = TI.again + (T.c.type === 'secSide' ? 'Other side' : 'Again');
+    if (T.full) {
+      const row = Timer.el('.brow');
+      row.innerHTML = T.phase === 'done' ? `<button class="ghost" data-t="again">${again}</button><button data-t="next">Done, next card</button>`
+        : T.phase === 'lead' ? `<button class="ghost" data-t="close">${TI.stop}Cancel</button>`
+        : `<button class="ghost" data-t="pause">${T.paused ? TI.play + 'Resume' : TI.pause + 'Pause'}</button><button class="ghost" data-t="close">${TI.stop}Stop</button>`;
+      row.onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; Timer.act(b.dataset.t); };
+    } else {
+      const b = document.getElementById('tgo');
+      b.className = 'tbtn' + (T.phase === 'run' ? ' ghost' : '');
+      b.innerHTML = T.phase === 'done' ? again : T.phase === 'lead' ? TI.stop + 'Cancel' : T.paused ? TI.play + 'Resume' : TI.pause + 'Pause';
+      b.onclick = () => Timer.act(T.phase === 'done' ? 'again' : T.phase === 'lead' ? 'reset' : 'pause');
+    }
+  },
+  act(what) {
+    const T = Timer.t; if (!T) return;
+    if (what === 'pause') { if (T.paused) { T.end += Date.now() - T.paused; T.paused = 0; } else T.paused = Date.now(); Timer.buttons(); }
+    else if (what === 'again') Timer.start(T.secs, T.c);
+    else if (what === 'close') Timer.stop();
+    else if (what === 'next') { Timer.stop(); document.getElementById('done').click(); }
+    else if (what === 'reset') { const { secs, c } = T; Timer.stop(); const s = document.getElementById('tstrip'); if (s) { s.outerHTML = Timer.markup(secs, c); Timer.wire(secs, c); } }
+  },
+  release() { try { Timer.lock && Timer.lock.release(); } catch (e) {} Timer.lock = null; },
+  stop() {
+    if (Timer.t) clearInterval(Timer.t.iv); Timer.t = null; Timer.release();
+    const f = document.getElementById('tfull'); if (f) f.remove();
+  },
+};
 
 function results() {
   const r = db.lastResult;
@@ -1016,6 +1127,8 @@ document.addEventListener('click', e => {
     // Remember when history was cleared so syncing doesn't bring old workouts back from other devices.
     db.history = []; db.clearedAt = new Date().toISOString(); render.confirmClear = false; save(); render(); toast(['History cleared']); return;
   }
+  const ts = e.target.closest('[data-timer-style]'); if (ts) { setTimerPref('style', ts.dataset.timerStyle); return; }
+  if (e.target.id === 'timer-lead') { setTimerPref('leadIn', e.target.checked); return; }
   const t = e.target.closest('[data-go]');
   if (!t || dealing) return;
   if (t.dataset.go === 'hand') render.handDate = t.dataset.date;
