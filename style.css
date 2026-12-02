@@ -298,3 +298,4 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .fliphead h1 { font-size: 44px; margin: 4px 0 6px; }
 .fliphead i { display: block; width: 84px; height: 2px; margin: 2px auto 10px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
 .fliphead p { margin: 0; font-style: italic; color: var(--on-felt-muted); }
+.panel > .confirm { margin: 14px 0 4px; } #base-keep { display: block; margin: 12px 0 0; }

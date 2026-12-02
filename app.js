@@ -334,6 +334,10 @@ function mydeck() {
     <section class="panel"><h2>Baseline progress</h2>
       ${b ? `<p class="muted small sub">${bs.length > 1 ? `Since your first test (${new Date(first.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })})` : 'Your first test. Changes show after your next one.'}</p>
         <div class="prog">${moves.map(([l, k]) => `<div><small>${l}</small><b>${b[k]}</b>${k === 'curl' ? `<em>@${b.lb}lbs</em>` : ''}${delta(k)}</div>`).join('')}</div>
+        ${bs.length > 1 && !render.confirmBase ? `<button class="linkbtn" id="base-keep">Keep only latest baseline ›</button>` : ''}
+        ${render.confirmBase ? `<div class="confirm"><h2>Keep only your latest baseline?</h2>
+          <p class="small">This deletes ${bs.length - 1} older baseline${bs.length === 2 ? '' : 's'} and keeps the one from ${fmtDate(b.date)}. Your progress will count from that test. This can't be undone.</p>
+          <button class="btn danger" id="base-yes">Yes, delete older baselines</button><button class="btn ghost" id="base-no">Cancel</button></div>` : ''}
         <button class="due" data-go="baseline"><span>${left > 0 ? `Retest due in ${left} day${left === 1 ? '' : 's'}` : 'Retest due now'}</span><span>›</span></button>`
       : '<p class="muted small">No baseline yet. You take it the first time you play The Deck.</p>'}</section>
     ${render.confirmClear ? `<section class="panel confirm"><h2>Are you sure?</h2>
@@ -988,6 +992,14 @@ document.addEventListener('click', e => {
   const pc = e.target.closest('#pcard'); if (pc) { pc.classList.toggle('flipped'); return; }
   if (e.target.closest('#clear-hist')) { render.confirmClear = true; render(); return; }
   if (e.target.closest('#clear-no')) { render.confirmClear = false; render(); return; }
+  if (e.target.closest('#base-keep')) { render.confirmBase = true; render(); return; }
+  if (e.target.closest('#base-no')) { render.confirmBase = false; render(); return; }
+  if (e.target.closest('#base-yes')) {
+    // Remember the cutoff so syncing doesn't bring older baselines back from other devices.
+    const latest = currentBaseline();
+    if (latest) { db.baselinesFrom = latest.date; db.baselines = db.baselines.filter(x => x.date >= latest.date); }
+    render.confirmBase = false; save(); render(); toast(['Older baselines deleted']); return;
+  }
   if (e.target.closest('#clear-yes')) {
     // Remember when history was cleared so syncing doesn't bring old workouts back from other devices.
     db.history = []; db.clearedAt = new Date().toISOString(); render.confirmClear = false; save(); render(); toast(['History cleared']); return;

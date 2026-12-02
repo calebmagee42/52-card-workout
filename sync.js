@@ -10,7 +10,7 @@ window.Sync = (() => {
   try { client = supabase.createClient(SB_URL, SB_KEY); } catch (e) { return null; }
 
   const errText = e => [e && e.code, e && (e.message || e.error_description || String(e))].filter(Boolean).join(' ');
-  const sig = () => JSON.stringify([db.baselines, db.history, db.clearedAt]);
+  const sig = () => JSON.stringify([db.baselines, db.history, db.clearedAt, db.baselinesFrom]);
   const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   function union(local, remote) {
     const map = new Map();
@@ -25,7 +25,10 @@ window.Sync = (() => {
       const { data, error } = await client.from('user_data').select('data').eq('user_id', user.id).maybeSingle();
       if (error) throw error;
       const remote = (data && data.data) || {};
-      db.baselines = union(db.baselines, remote.baselines).sort(byDate);
+      // "Keep only latest baseline" on any device wins: drop baselines dated before the latest cutoff.
+      const from = [db.baselinesFrom, remote.baselinesFrom].filter(Boolean).sort().pop();
+      if (from) db.baselinesFrom = from;
+      db.baselines = union(db.baselines, remote.baselines).filter(x => !from || x.date >= from).sort(byDate);
       // A Clear history on any device wins: drop workouts from before the latest clear.
       const cleared = [db.clearedAt, remote.clearedAt].filter(Boolean).sort().pop();
       if (cleared) db.clearedAt = cleared;
@@ -45,7 +48,7 @@ window.Sync = (() => {
     busy = true;
     try {
       const { error } = await client.from('user_data').upsert({
-        user_id: user.id, data: { baselines: db.baselines, history: db.history, clearedAt: db.clearedAt || null }, updated_at: new Date().toISOString(),
+        user_id: user.id, data: { baselines: db.baselines, history: db.history, clearedAt: db.clearedAt || null, baselinesFrom: db.baselinesFrom || null }, updated_at: new Date().toISOString(),
       });
       if (error) throw error;
       lastSig = s; status = 'Synced ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
