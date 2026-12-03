@@ -481,3 +481,13 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .coach .tip { position: absolute; left: 24px; right: 24px; max-width: 432px; margin: 0 auto; background: var(--panel); border-radius: 18px; padding: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.45); text-align: center; }
 .coach .tip h3 { font: 700 22px Georgia, serif; margin: 0 0 6px; }
 .coach .tip p { margin: 0 0 14px; font-size: 15px; color: #4a4335; }
+
+/* Shuffled: retest reminder bar, curl weight row, and the card back that glides in from the mode list */
+.duebar { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px;
+  background: rgba(0,0,0,.25); border: 1px solid rgba(200,162,74,.5); color: var(--on-felt); font: 500 14px inherit; font-family: inherit; text-align: left; cursor: pointer; }
+.duebar b { color: var(--gold); white-space: nowrap; }
+.wtrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 15px; }
+.wtrow span i { font-style: normal; }
+.wstep.sm button { width: 28px; height: 28px; font-size: 16px; }
+.wstep.sm b { min-width: 54px; font-size: 15px; white-space: nowrap; }
+.cardfly { position: fixed; z-index: 40; transform-origin: 0 0; border-radius: 4%; box-shadow: 0 8px 22px rgba(0,0,0,.4); pointer-events: none; }
