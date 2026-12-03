@@ -96,13 +96,15 @@ const cardImage = (id, mode) => (mode === 'classic' && id[0] !== 'W' ? `cards/cl
 
 // Returns {main, sub} text for a card, with reps doubled when asked.
 // pct = rep intensity for this workout (Adjust settings), 100 = normal.
-function cardLabel(id, b, doubled, mode, pct = 100) {
+// lvl = Fatigue level (0 when Fatigue is off). It compounds with the rep intensity setting: The Deck multiplies by
+// +10% per level, The Classic adds +1 to the card's base before intensity is applied. Doubling comes last.
+function cardLabel(id, b, doubled, mode, pct = 100, lvl = 0) {
   const c = cardInfo(id, mode);
-  const x = doubled ? 2 : 1, k = pct / 100;
+  const x = doubled ? 2 : 1, k = pct / 100 * (mode === 'classic' ? 1 : 1 + lvl / 10);
   if (id === 'W2') return { main: 'NEXT CARD ×2', sub: 'Split into 2 sets if you need to' };
   if (mode === 'classic') {
-    if (id === 'W1') return { main: `${R(10, pct) * x} BURPEES`, sub: `Step-back burpees${doubled ? ' · Doubled' : ''}` };
-    const r = R(c.n, pct) * x;
+    if (id === 'W1') return { main: `${R(10 + lvl, pct) * x} BURPEES`, sub: `Step-back burpees${doubled ? ' · Doubled' : ''}` };
+    const r = R(c.n + lvl, pct) * x;
     return { main: c.suit === 'A' ? `${r} @ ${showWt(b.lb)} ${unitName().toUpperCase()}` : `${r} REP${r === 1 ? '' : 'S'}`, sub: `${c.name} · Card ${c.n}${doubled ? ' · Doubled' : ''}` };
   }
   if (id === 'W1') {
@@ -126,7 +128,7 @@ function shuffle(a) {
   return a;
 }
 
-function newGame(mode, lb, ws, wsFrom) {
+function newGame(mode, lb, ws, wsFrom, fatigue) {
   ws = wsNorm(ws);
   const base = mode === 'classic' ? { lb } : Object.assign({}, currentBaseline());
   if (ws.lb) base.lb = ws.lb;
@@ -149,7 +151,19 @@ function newGame(mode, lb, ws, wsFrom) {
     repeat: null,      // Double Down was the last card: repeat this card
     lastDone: null,
     log: [],           // {id, pts, note}
+    fz: fatigue ? { n: 0, level: 0, top: 0, lost: 0, pts: 0 } : null,   // Fatigue: cards counted, level, best level, levels lost, points earned
   };
+}
+
+// ---------- Fatigue (a per-workout switch on the Shuffled screen) ----------
+// Every 5 cards completed is one level (wildcards count; skips and repeat sets don't). Each level adds +10% reps in
+// The Deck or +1 rep in The Classic, and +1 point to every card. Two or more skips in a row drops a level.
+const fzLevel = g => (g && g.fz ? g.fz.level : 0);
+// One more card counted toward Fatigue; every 5th one levels up (g.fzUp tells play() to show the pop-up).
+function fzTick(g) {
+  if (!g.fz) return;
+  g.fz.n++;
+  if (g.fz.n % 5 === 0) { g.fz.level++; g.fz.top = Math.max(g.fz.top, g.fz.level); g.fzUp = g.fz.level; }
 }
 
 // Points follow the rep intensity (Adjust settings): 125% reps = 125% points, rounded to the nearest point.
@@ -172,7 +186,8 @@ function completeCurrent(g) {
   const toasts = [];
   if (g.repeat) {
     // Repeat set after a last-card Double Down: scores the card's points again.
-    const c = cardInfo(g.repeat, g.mode), v = P(g, c.value);
+    const c = cardInfo(g.repeat, g.mode), L = fzLevel(g), v = P(g, c.value + L);
+    if (g.fz) g.fz.pts += v - P(g, c.value);
     g.points += v; g.log.push({ id: 'W2', pts: v, note: `Repeat set of ${c.name}` });
     toasts.push(`+${v} repeat set`);
     g.deck.shift(); g.repeat = null;
@@ -183,7 +198,7 @@ function completeCurrent(g) {
   const c = cardInfo(id, g.mode);
   g.skipChain = []; g.chainPenalty = 0;
   if (id === 'W2') {
-    g.done.push(id); g.log.push({ id, pts: 0, note: 'Next card doubled' });
+    g.done.push(id); g.log.push({ id, pts: 0, note: 'Next card doubled' }); fzTick(g);
     if (g.deck.length === 0 && g.lastDone) {
       // Last card of the deck: do another set of the card just done.
       g.repeat = g.lastDone; g.deck.unshift('REPEAT');
@@ -194,8 +209,9 @@ function completeCurrent(g) {
     return toasts;
   }
   const doubled = g.doubleNext; g.doubleNext = false;
-  const pts = P(g, c.value * (doubled ? 2 : 1));
-  g.points += pts; g.done.push(id); g.lastDone = id;
+  const L = fzLevel(g), pts = P(g, (c.value + L) * (doubled ? 2 : 1));
+  if (g.fz) g.fz.pts += pts - P(g, c.value * (doubled ? 2 : 1));
+  g.points += pts; g.done.push(id); g.lastDone = id; fzTick(g);
   g.log.push({ id, pts, note: doubled ? 'Doubled' : '' });
   if (doubled) toasts.push(`Doubled! +${pts}`);
   if (!c.wild) {
@@ -229,7 +245,10 @@ function skipCurrent(g) {
     note = `Skip chain of ${g.skipChain.length}`;
     g.log.push({ id, pts, note, bonus: true });
     g.points += pts;
-    return toasts.concat(pts ? [`Skip chain ${pts}`] : []);
+    // Fatigue: the chain's second skip drops one level (once per chain).
+    if (pts) toasts.push(`Skip chain ${pts}`);
+    if (g.fz && g.skipChain.length === 2 && g.fz.level > 0) { g.fz.level--; g.fz.lost++; toasts.push(`Fatigue down to level ${g.fz.level}`); }
+    return toasts;
   }
   g.points += pts;
   g.log.push({ id, pts, note });
@@ -246,6 +265,7 @@ function finishGame(g) {
   if (g.total && g.total !== 52) result.total = g.total;
   if (g.ws && !wsSame(g.ws, WS_NORMAL)) result.ws = g.ws;
   if (g.wsFrom) result.wsFrom = g.wsFrom;
+  if (g.fz) result.fz = { top: g.fz.top, pts: g.fz.pts, lost: g.fz.lost };
   result.ask = askSave(g);
   result.clean = isClean(result); result.run = bestRunOf(result);
   if (result.cards > 0) db.history.unshift(result);   // don't log a workout ended before any card
@@ -295,7 +315,9 @@ function wsTags(ws) {
   if (ws.lb) t.push(`${showWt(ws.lb)} ${unitName()} weights`);
   return t;
 }
-const tagLine = h => { const t = wsTags(h.ws); return t.length ? `<br><small class="wtag">${esc(t.join(' · '))}</small>` : ''; };
+// A hand's tags: Fatigue (a modifier, kept apart from the per-workout settings) plus the settings' own tags.
+const handTags = h => (h && h.fz ? ['Fatigue'] : []).concat(wsTags(h && h.ws));
+const tagLine = h => { const t = handTags(h); return t.length ? `<br><small class="wtag">${esc(t.join(' · '))}</small>` : ''; };
 function wsSummary(ws) {
   ws = wsNorm(ws);
   const parts = [{ full: 'Full deck', half: 'Half deck', quick: 'Quick deck' }[ws.size] + ` (${deckCount(ws)} cards)`];
@@ -675,7 +697,7 @@ function historyCsv() {
   db.history.slice().reverse().forEach(h => {
     const d = new Date(h.date), clean = h.log ? isClean(h) : h.clean, run = h.log ? bestRunOf(h) : h.run;
     rows.push([d.toLocaleDateString('en-CA'), d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), modeName(h),
-      h.points, h.cards, h.total || 52, h.skips || 0, clean ? 'Yes' : 'No', run || 0, wsTags(h.ws).join(' · ') || 'Normal']);
+      h.points, h.cards, h.total || 52, h.skips || 0, clean ? 'Yes' : 'No', run || 0, handTags(h).join(' · ') || 'Normal']);
   });
   return rows.map(r => r.map(q).join(',')).join('\r\n');
 }
@@ -1156,7 +1178,7 @@ function baseline() {
 // The Shuffled screen: this mode's highlights, quick settings (Normal + saved setups), optional Adjust settings, Begin.
 // The deck is dealt when Begin is tapped, so changing settings here costs nothing.
 function startSetup(mode) {
-  render.mode = mode; render.ws = wsNorm(); render.wsFrom = null; render.wsOpen = false; render.wsSec = 'rest';
+  render.mode = mode; render.ws = wsNorm(); render.fz = false; render.wsFrom = null; render.wsOpen = false; render.wsSec = 'rest';
   go('setup');
 }
 function setup() {
@@ -1202,12 +1224,13 @@ function setup() {
       ${wsSets().length && !open ? '<p class="muted small qhint">Press and hold a saved setup to rename or delete it.</p>' : ''}
       <div class="wtrow"><span><i style="color:${SUITS.A.color}">${SUITS.A.symbol}</i> Curl weight</span>
         <div class="wstep sm"><button data-wstep="-1" aria-label="Lighter">−</button><b>${showWt(lbNow || 0)} ${unitName()}</b><button data-wstep="1" aria-label="Heavier">+</button></div></div></section>
+    <section class="panel fzset"><label class="switch"><span><b>Fatigue <em>+PTS</em></b><small>Every 5 cards: ${mode === 'classic' ? '+1 rep' : 'reps +10%'} and +1 point per card. Stacks with your other settings.</small></span><input type="checkbox" data-fz="1"${render.fz ? ' checked' : ''}><i></i></label></section>
     ${open ? settingsPanel : `<button class="panel adjust" id="ws-open"><span><b>Adjust settings</b><small>Rest timer, suits, deck size, weight and more</small></span><i>›</i></button>`}
     <button class="btn primary big" id="begin">Begin</button>
     <button class="btn ghost" id="cancel">Cancel</button>
     <div id="modal"></div>`;
   document.getElementById('begin').onclick = () => {
-    db.game = newGame(mode, db.classicLb, render.ws, render.wsFrom); db.game.flipped = true; save();
+    db.game = newGame(mode, db.classicLb, render.ws, render.wsFrom, render.fz); db.game.flipped = true; save();
     Sfx.play('shuffle'); play.delay = 0.7; go('play');
   };
   document.getElementById('cancel').onclick = () => { if (dealing) return; motionOn() ? setupToFlip(mode) : go('flip'); };
@@ -1282,6 +1305,8 @@ function setupClick(e) {
   return false;
 }
 document.addEventListener('change', e => {
+  // Fatigue is a modifier on top of the settings: it isn't part of quick settings and resets to off each workout.
+  const f = e.target.closest('input[data-fz]'); if (f && render.view === 'setup') { render.fz = f.checked; refreshSetup(); return; }
   const i = e.target.closest('input[data-ws]'); if (!i || render.view !== 'setup') return;
   render.ws[i.dataset.ws] = i.checked; refreshSetup();
 });
@@ -1331,15 +1356,27 @@ function play() {
   const isRepeat = !!g.repeat;
   const id = isRepeat ? g.repeat : g.deck[0];
   const c = cardInfo(id, g.mode);
-  const lab = cardLabel(id, g.baseline, g.doubleNext && !isRepeat, g.mode, ws.pct);
+  const L = fzLevel(g), dbl = g.doubleNext && !isRepeat;
+  const lab = cardLabel(id, g.baseline, dbl, g.mode, ws.pct, L);
+  // The card's line under the reps spells out anything changing them: Fatigue's level and the rep intensity
+  // (applied in that order, then Double Down), plus what the card is worth.
+  const inten = ws.pct !== 100 ? ` × ${ws.pct}%` : '';
+  if (id !== 'W2' && ((g.fz && L) || inten)) {
+    const worth = P(g, (c.value + L) * (dbl ? 2 : 1));
+    const base = id === 'W1' ? (g.mode === 'classic' ? 10 : 0) : c.n;
+    let add;
+    if (g.mode === 'classic') add = L ? (inten ? `(${base} + ${L} fatigue)${inten}` : `${base} + ${L} fatigue`) : `${base}${inten}`;
+    else add = [L ? `+${L * 10}% fatigue` : '', inten ? `${ws.pct}% reps` : ''].filter(Boolean).join(' · ');
+    lab.sub = `${add}${dbl ? ' · doubled' : ''} · worth ${worth} pt${worth === 1 ? "" : "s"}`;
+  }
   const left = g.deck.length - 1;
   // Timed cards (planks, wall sit, farmer's hold) get a countdown timer, in the style picked in Settings.
   const secs = c.type && c.type.startsWith('sec') ? parseInt(lab.main, 10) : 0;
   $app.innerHTML = `
-    ${scorebar(g, left)}
+    ${scorebar(g, left)}${fzRibbon(g)}
     ${g.doubleNext && !isRepeat ? `<p class="banner dd">Double Down! Reps and points are doubled on this card.</p>` : ''}
     ${isRepeat ? `<p class="banner dd">Double Down was the last card. Do another set of this card.</p>` : ''}
-    <div class="card${secs && timerPref().style === 'integrated' ? ' timed' : ''}${!pref().howTo && id[0] !== 'W' ? ' nohow' : ''}">
+    <div class="card${g.fz ? ' fzcard' : ''}${secs && timerPref().style === 'integrated' ? ' timed' : ''}${!pref().howTo && id[0] !== 'W' ? ' nohow' : ''}">
       <img src="${cardImage(id, g.mode)}" alt="${esc(c.name)}">
       <div class="pill${lab.main.length > 14 ? ' long' : ''}">${esc(lab.main)}</div>
       <div class="sub">${esc(lab.sub)}</div>
@@ -1374,7 +1411,7 @@ function play() {
     if (ws.rest && !wasW2 && g.deck.length) g.restUntil = Date.now() + ws.rest * 1000;
     save();
     if (g.log.slice(n).some(l => l.bonus)) { Sfx.play('bonus'); Sfx.buzz('bonus', [60, 40, 90]); play.delay = 0.45; }
-    toast(t); render();
+    toast(t); render(); fzLevelUp(g);
   };
   document.getElementById('skip').onclick = () => { if (!skipsLeft || dealing) return; discard(true); const t = skipCurrent(g); save(); Sfx.play('skip'); play.delay = 0.25; toast(t.length ? t : ['Skipped. Card moved to the bottom']); render(); };
   document.getElementById('end').onclick = () => {
@@ -1442,14 +1479,36 @@ async function flipUp(fl, card) {
   dealing = false;
 }
 
+// Fatigue ribbon above the card: what the level adds, 5 dots toward the next level, and the level badge.
+function fzRibbon(g) {
+  if (!g.fz) return '';
+  const L = g.fz.level, pips = g.fz.n % 5;
+  const reps = g.mode === 'classic' ? `+${L} rep${L === 1 ? '' : 's'}` : `+${L * 10}% reps`;
+  return `<div class="fzr"><span><b>Fatigue</b> <small>${reps} · +${L} pt${L === 1 ? '' : 's'}</small></span>
+    <span class="fzp" aria-label="${pips} of 5 cards to the next level">${[0, 1, 2, 3, 4].map(i => `<i class="${i < pips ? 'on' : ''}"></i>`).join('')}<em>LV ${L}</em></span></div>`;
+}
+// Level-up pop-up, shown once when a completed card reaches a new Fatigue level.
+function fzLevelUp(g) {
+  if (!g.fzUp || db.game !== g) return;
+  const L = g.fzUp; g.fzUp = null; save();
+  const m = document.getElementById('modal'); if (!m) return;
+  Sfx.play('bonus', 0.2); Sfx.buzz('bonus', [60, 40, 90]);
+  m.innerHTML = `<div class="modal fzmodal" id="fz-bg"><div class="fzpop"><small>Level up</small><b>Level ${L}</b>
+    <p>You're ${g.fz.n} cards in. It gets harder from here.</p>
+    <div class="fzchips"><span>${g.mode === 'classic' ? `+${L} rep${L === 1 ? '' : 's'} per card` : `Reps +${L * 10}%`}</span><span>+${L} pt${L === 1 ? '' : 's'} per card</span></div>
+    <button class="btn primary" id="fz-ok">Keep going</button></div></div>`;
+  const close = () => { m.innerHTML = ''; };
+  document.getElementById('fz-ok').onclick = close;
+  document.getElementById('fz-bg').onclick = e => { if (e.target.id === 'fz-bg') close(); };
+}
 const scorebar = (g, left) => `<div class="scorebar"><div><b>${g.points}</b><small>points</small></div><div><b>${g.done.length}</b><small>of ${g.total || 52} done</small></div><div><b>${left}</b><small>left</small></div></div>`;
 // Rest between cards (Adjust settings > Rest timer). Counts down, chimes if asked, then flips the next card. Tap to skip.
 const Rest = { iv: null, stop() { clearInterval(Rest.iv); Rest.iv = null; } };
 function restView(g) {
   const ws = wsNorm(g.ws), total = ws.rest || 1;
   $app.innerHTML = `
-    ${scorebar(g, g.deck.length)}
-    <div class="card restcard"><div class="rback" style="background-image:url('${CARD_BACKS[g.mode] || CARD_BACKS.deck}')">
+    ${scorebar(g, g.deck.length)}${fzRibbon(g)}
+    <div class="card restcard${g.fz ? ' fzcard' : ''}"><div class="rback" style="background-image:url('${CARD_BACKS[g.mode] || CARD_BACKS.deck}')">
       <section class="restbox"><small>Rest</small>
       <div class="dial">${Timer.ring(150, 1, 8)}<b id="rest-n"></b></div>
       <p>Next card coming up</p></section></div></div>
@@ -1580,17 +1639,26 @@ const Timer = {
   },
 };
 
+// Results: the Fatigue panel (how high the level climbed, points Fatigue added, levels lost to skips).
+function fzPanel(f) {
+  const n = Math.max(10, f.top), bars = Array.from({ length: n }, (_, i) => `<i class="${i < f.top ? 'on' : ''}" style="height:${Math.round((i + 1) / n * 100)}%"></i>`).join('');
+  return `<section class="panel"><h2>Fatigue</h2><div class="fzclimb" aria-hidden="true">${bars}</div>
+    <div class="row"><span>Top level reached</span><b>Level ${f.top}</b></div>
+    <div class="row"><span>Fatigue points</span><b>${f.pts >= 0 ? '+' : ''}${f.pts}</b></div>
+    <div class="row last"><span>Levels lost to skips</span><b>${f.lost}</b></div></section>`;
+}
 function results() {
   const r = db.lastResult;
   if (!r) return go('menu');
   const bonus = r.log.filter(l => l.bonus && l.pts !== 0);
   $app.innerHTML = `
-    <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1><p class="muted">${modeName(r)}${wsTags(r.ws).length ? ` · ${esc(wsTags(r.ws).join(' · '))}` : ''}</p></header>
+    <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1><p class="muted">${modeName(r)}${handTags(r).length ? ` · ${esc(handTags(r).join(' · '))}` : ''}</p></header>
     <section class="panel center">
       <div class="bigscore"><b>${r.points}</b><span>points</span></div>
       <div class="bigscore small"><b>${r.cards} / ${r.total || 52}</b><span>cards completed</span></div>
       ${r.skips ? `<p class="muted">${r.skips} skip${r.skips > 1 ? 's' : ''}</p>` : ''}
     </section>
+    ${r.fz ? fzPanel(r.fz) : ''}
     ${bonus.length ? `<section class="panel"><h2>Bonuses and penalties</h2>${bonus.map(l => `<div class="row"><span>${esc(l.note)}</span><b>${l.pts > 0 ? '+' : ''}${l.pts}</b></div>`).join('')}</section>` : ''}
     <section class="panel"><button class="btn primary big" data-go="menu">Main menu</button></section>
     <div id="modal"></div>`;
@@ -1647,7 +1715,7 @@ function hand() {
     + extras.map(a => `<div class="row hp-row">${addLine(a)}</div>`).join('');
   $app.innerHTML = `
     <header class="top">${backTo('mydeck', 'MyDeck')}<div class="orn"><i></i><b>✦</b><h1>${MON[d.getMonth()]} ${d.getDate()}</h1><b>✦</b><i></i></div>
-      <p class="hp-sub">${modeName(h)}${wsTags(h.ws).length ? ` · ${esc(wsTags(h.ws).join(' · '))}` : ''} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p></header>
+      <p class="hp-sub">${modeName(h)}${handTags(h).length ? ` · ${esc(handTags(h).join(' · '))}` : ''} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p></header>
     ${n ? `<div class="hp-fan">${fan}</div>` : ''}
     <div class="hp-tiles"><div><b>${n0(h.points)}</b><small>Points</small></div><div><b>${h.cards}</b><small>Cards</small></div><div><b>${h.skips || 0}</b><small>Skips</small></div><div><b>${bestRunOf(h)}</b><small>Best combo</small></div></div>
     <section class="panel"><h2>Play by play</h2>${rows || '<p class="muted small">Card-by-card detail is only kept for your 50 most recent workouts.</p>'}</section>
