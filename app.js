@@ -1358,12 +1358,16 @@ function play() {
   const c = cardInfo(id, g.mode);
   const L = fzLevel(g), dbl = g.doubleNext && !isRepeat;
   const lab = cardLabel(id, g.baseline, dbl, g.mode, ws.pct, L);
-  // Fatigue: the card's line under the reps shows what the level added and what the card is worth.
-  if (g.fz && L && id !== 'W2') {
+  // The card's line under the reps spells out anything changing them: Fatigue's level and the rep intensity
+  // (applied in that order, then Double Down), plus what the card is worth.
+  const inten = ws.pct !== 100 ? ` × ${ws.pct}%` : '';
+  if (id !== 'W2' && ((g.fz && L) || inten)) {
     const worth = P(g, (c.value + L) * (dbl ? 2 : 1));
-    const base = id === 'W1' ? 10 : c.n, inten = ws.pct !== 100 ? ` × ${ws.pct}%` : '';
-    const add = g.mode === 'classic' ? (inten ? `(${base} + ${L} fatigue)${inten}` : `${base} + ${L} fatigue`) : `+${L * 10}% fatigue${inten}`;
-    lab.sub = `${add}${dbl ? ' · doubled' : ''} · worth ${worth} pts`;
+    const base = id === 'W1' ? (g.mode === 'classic' ? 10 : 0) : c.n;
+    let add;
+    if (g.mode === 'classic') add = L ? (inten ? `(${base} + ${L} fatigue)${inten}` : `${base} + ${L} fatigue`) : `${base}${inten}`;
+    else add = [L ? `+${L * 10}% fatigue` : '', inten ? `${ws.pct}% reps` : ''].filter(Boolean).join(' · ');
+    lab.sub = `${add}${dbl ? ' · doubled' : ''} · worth ${worth} pt${worth === 1 ? "" : "s"}`;
   }
   const left = g.deck.length - 1;
   // Timed cards (planks, wall sit, farmer's hold) get a countdown timer, in the style picked in Settings.
