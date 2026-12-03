@@ -1011,13 +1011,17 @@ const flyKF = (r, t) => { const sx = t.width / r.width, dx = t.left - r.left, dy
 async function modeToSetup(row) {
   if (dealing) return; dealing = true;
   const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
-  let fl;
+  let fl, ghost;
   try {
     const img = row.querySelector('img'), r = cardBox(img);
-    $app.querySelectorAll('.top,.label,.mode').forEach(e => { if (e !== row) anim(e, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 240 }); });
     fl = cardFlyer(img); img.style.visibility = 'hidden';
-    await Promise.all([...row.children].filter(c => c !== img).map(c => anim(c, [{ opacity: 1 }, { opacity: 0 }], { duration: 180 })).concat(anim(row, [{ backgroundColor: getComputedStyle(row).backgroundColor }, { backgroundColor: 'rgba(0,0,0,0)', boxShadow: 'none' }], { duration: 200 })));
+    // Draw Shuffled right away so the card can start moving at once (on a phone the redraw takes a moment, which
+    // left the card sitting still). A copy of the mode list fades out on top while the card flies.
+    const ar = $app.getBoundingClientRect(); ghost = $app.cloneNode(true); ghost.removeAttribute('id'); ghost.classList.add('ghostapp');
+    Object.assign(ghost.style, { position: 'fixed', left: ar.left + 'px', top: ar.top + 'px', width: ar.width + 'px', margin: 0, zIndex: 35, pointerEvents: 'none' });
+    document.body.appendChild(ghost);
     go(row.dataset.go);
+    anim(ghost, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 260 }).then(() => ghost.remove(), () => ghost.remove());
     const target = $app.querySelector('.hlcard img'), parts = [...$app.children].filter(e => e.id !== 'modal');
     parts.forEach(e => e.style.opacity = 0);
     if (target) {
@@ -1030,7 +1034,7 @@ async function modeToSetup(row) {
       await Promise.all(parts.filter(e => e !== hl).map((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 60 })));
     } else { fl.remove(); await Promise.all(parts.map((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 60 }))); }
   } catch (e) { if (render.view === 'flip') go(row.dataset.go); }
-  if (fl) fl.remove();
+  if (fl) fl.remove(); if (ghost) ghost.remove();
   $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
   dealing = false;
 }
