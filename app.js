@@ -92,10 +92,35 @@ function cardInfo(id, mode) {
 // Card back shown on the shuffle screen, one per game mode.
 const CARD_BACKS = { deck: 'cards/back-deck.svg', classic: 'cards/back-classic.svg' };
 const MENU_BACK = 'cards/back-menu.svg';
-// A Fatigue workout uses an iron-bordered card back with a FATIGUE plate (cards/back-*-fz.svg).
-const backOf = (mode, fz) => (CARD_BACKS[mode] || CARD_BACKS.deck).replace('.svg', fz ? '-fz.svg' : '.svg');
-// The iron nameplate shown on a Fatigue hand: peak level and the points Fatigue added.
-const fzPlate = (f, short) => f ? `<span class="fzplate"><i></i>FATIGUE <small>· ${short ? `LVL ${f.top || 0}` : `PEAK LVL ${f.top || 0} · ${f.pts >= 0 ? '+' : ''}${f.pts || 0} PTS`}</small><i></i></span>` : '';
+// Modifier and clean-deck card borders (cards/back-<mode>-<look>.svg). Fatigue = iron, Beat the Clock = copper, both = titanium
+// (GAUNTLET). A clean deck upgrades the border once the workout is over: Fatigue = Damascus, Beat the Clock = brass,
+// no modifier = platinum, both = the blackout edition (black and gold card with a carbon band).
+// h is a game or a saved hand: {fz, btc, clean}. clean is only known after the workout, so a game in play never has it.
+function lookOf(h) {
+  if (!h) return '';
+  const f = !!h.fz, t = !!h.btc;
+  if (isClean(h)) return f && t ? 'bo' : f ? 'dm' : t ? 'br' : 'pt';
+  return f && t ? 'ti' : f ? 'fz' : t ? 'cu' : '';
+}
+const backOf = (mode, look) => (CARD_BACKS[mode] || CARD_BACKS.deck).replace('.svg', look ? `-${look}.svg` : '.svg');
+// The nameplate shown on a hand (results, hand page, history row; short = the history row). Fatigue's level and points,
+// Beat the Clock's minutes and time bonus, CLEAN for a clean deck.
+function plateOf(h, short) {
+  const look = lookOf(h); if (!look) return '';
+  const f = h.fz, t = h.btc, lv = f ? `${short ? 'LVL' : 'PEAK LVL'} ${f.top || 0}` : '', min = t ? `${t.min} MIN` : '';
+  const pts = (f ? f.pts || 0 : 0) + (t ? t.bonus || 0 : 0), ptsTxt = `${pts >= 0 ? '+' : ''}${pts} PTS`;
+  let [name, bits] = {
+    fz: ['FATIGUE', short ? [lv] : [lv, ptsTxt]],
+    cu: [short ? 'BtC' : 'BEAT THE CLOCK', short ? [min] : [min, ptsTxt]],
+    ti: ['GAUNTLET', short ? [min, lv] : [min, lv, ptsTxt]],
+    dm: ['FATIGUE', short ? ['CLEAN', lv] : ['CLEAN DECK', lv]],
+    br: [short ? 'BtC' : 'BEAT THE CLOCK', ['CLEAN', min]],
+    pt: ['CLEAN DECK', []],
+    bo: ['GAUNTLET', short ? ['CLEAN', min] : ['CLEAN', min, lv]],
+  }[look];
+  if (look !== 'fz' && !pts) bits = bits.filter(x => x !== ptsTxt);
+  return `<span class="fzplate p-${look}"><i></i>${name}${bits.length ? ` <small>· ${bits.join(' · ')}</small>` : ''}<i></i></span>`;
+}
 // Tags without Fatigue (it gets the nameplate instead).
 const otherTags = h => wsTags(h && h.ws);   // the Flip card on the main menu
 const cardImage = (id, mode) => (mode === 'classic' && id[0] !== 'W' ? `cards/classic/${id}.webp` : `cards/${id}.webp`);
@@ -134,7 +159,7 @@ function shuffle(a) {
   return a;
 }
 
-function newGame(mode, lb, ws, wsFrom, fatigue) {
+function newGame(mode, lb, ws, wsFrom, fatigue, btcMin) {
   ws = wsNorm(ws);
   const base = mode === 'classic' ? { lb } : Object.assign({}, currentBaseline());
   if (ws.lb) base.lb = ws.lb;
@@ -158,8 +183,23 @@ function newGame(mode, lb, ws, wsFrom, fatigue) {
     lastDone: null,
     log: [],           // {id, pts, note}
     fz: fatigue ? { n: 0, level: 0, top: 0, lost: 0, pts: 0 } : null,   // Fatigue: cards counted, level, best level, levels lost, points earned
+    // Beat the Clock: minutes, when time runs out, ms left while paused (null = running), ms left once stopped,
+    // paused once (no time bonus), last-minute chime done, time ran out.
+    btc: btcMin ? { min: btcMin, end: Date.now() + btcMin * 60000, paused: null, stopped: null, forfeit: false, chimed: false, out: false } : null,
   };
 }
+
+// ---------- Beat the Clock (a per-workout switch on the Shuffled screen) ----------
+// Clear the deck before time runs out. Each full minute left is worth +5 (15 min), +2 (30) or +1 (45), times the rep
+// intensity, and cut to a half or a quarter for a Half or Quick deck. The rest timer is off. Pausing stops the clock
+// but gives up the time bonus.
+const BTC_RATE = { 15: 5, 30: 2, 45: 1 };
+const btcMult = ws => { ws = wsNorm(ws); const f = { full: 1, half: 0.5, quick: 0.25 }[ws.size] || 1, parts = [];
+  if (ws.pct !== 100) parts.push(`${ws.pct}%`); if (f !== 1) parts.push(f === 0.5 ? '½ deck' : '¼ deck');
+  return { k: ws.pct / 100 * f, parts }; };
+const btcLeft = g => { const b = g.btc; return b.stopped != null ? b.stopped : b.paused != null ? b.paused : Math.max(0, b.end - Date.now()); };
+// The time bonus line: "4 full min × 5 pts × 125%".
+const btcMath = (b, ws) => `${b.mins} full min × ${BTC_RATE[b.min]} pt${BTC_RATE[b.min] === 1 ? '' : 's'}${btcMult(ws).parts.map(x => ` × ${x}`).join('')}`;
 
 // ---------- Fatigue (a per-workout switch on the Shuffled screen) ----------
 // Every 5 cards completed is one level (wildcards count; skips and repeat sets don't). Each level adds +10% reps in
@@ -262,6 +302,15 @@ function skipCurrent(g) {
 }
 
 function finishGame(g) {
+  // Beat the Clock: stop the clock. The time bonus is only for clearing the deck with time left and no pause.
+  let btc = null;
+  if (g.btc) {
+    const b = g.btc, left = btcLeft(g); b.stopped = left; b.paused = null;
+    const cleared = g.deck.length === 0 && !b.out && left > 0, mins = Math.floor(left / 60000);
+    const bonus = cleared && !b.forfeit ? Math.round(mins * BTC_RATE[b.min] * btcMult(g.ws).k) : 0;
+    if (bonus) { g.points += bonus; g.log.push({ id: 'BTC', pts: bonus, note: 'Beat the Clock', bonus: true }); }
+    btc = { min: b.min, used: Math.round((b.min * 60000 - left) / 1000), left: Math.floor(left / 1000), mins, bonus, cleared, out: b.out, paused: b.forfeit };
+  }
   const result = {
     date: new Date().toISOString(), mode: g.mode || 'deck', points: g.points,
     cards: g.done.length,
@@ -272,6 +321,7 @@ function finishGame(g) {
   if (g.ws && !wsSame(g.ws, WS_NORMAL)) result.ws = g.ws;
   if (g.wsFrom) result.wsFrom = g.wsFrom;
   if (g.fz) result.fz = { top: g.fz.top, pts: g.fz.pts, lost: g.fz.lost };
+  if (btc) result.btc = btc;
   result.ask = askSave(g);
   result.clean = isClean(result); result.run = bestRunOf(result);
   if (result.cards > 0) db.history.unshift(result);   // don't log a workout ended before any card
@@ -322,7 +372,7 @@ function wsTags(ws) {
   return t;
 }
 // A hand's tags: Fatigue (a modifier, kept apart from the per-workout settings) plus the settings' own tags.
-const handTags = h => (h && h.fz ? ['Fatigue'] : []).concat(wsTags(h && h.ws));
+const handTags = h => (h && h.fz ? ['Fatigue'] : []).concat(h && h.btc ? [`BtC ${h.btc.min}`] : [], wsTags(h && h.ws));
 const tagLine = h => { const t = handTags(h); return t.length ? `<br><small class="wtag">${esc(t.join(' · '))}</small>` : ''; };
 function wsSummary(ws) {
   ws = wsNorm(ws);
@@ -376,6 +426,8 @@ function render() {
 }
 function go(view) {
   if (typeof Timer !== 'undefined') Timer.stop();
+  if (typeof Clock !== 'undefined') Clock.stop();
+  document.querySelectorAll('.btc-ov').forEach(x => x.remove());
   if (typeof Rest !== 'undefined') Rest.stop();
   if (view !== 'settings') { render.setPage = null; render.delAcct = null; }
   render.view = view; render.confirmClear = false; render();
@@ -418,6 +470,7 @@ const Sfx = {
     else if (name === 'bonus') { [1046.5, 1318.5, 1568].forEach((f, i) => T(f, 0.22, at + i * 0.08, 'triangle', 0.16)); T(2093, 0.35, at + 0.24, 'sine', 0.08); }
     else if (name === 'wild') { T(523, 0.5, at, 'sine', 0.12, 1568); T(659, 0.5, at + 0.04, 'sine', 0.08, 1976); [1568, 1976, 2349].forEach((f, i) => T(f, 0.18, at + 0.32 + i * 0.06, 'sine', 0.07)); }
     else if (name === 'rest') { [[784, 0], [1175, 0.16]].forEach(([f, t]) => { T(f, 0.9, at + t, 'sine', 0.16); T(f * 2.01, 0.6, at + t, 'sine', 0.04); }); }
+    else if (name === 'buzzer') { T(196, 0.7, at, 'sawtooth', 0.12); T(147, 0.7, at, 'square', 0.06); T(196, 0.5, at + 0.8, 'sawtooth', 0.1); }
     else if (name === 'skip') { T(140, 0.22, at, 'sine', 0.35, 55); N(0.08, at, 300, 0.25, 0.7); }
     else if (name === 'fanfare' || name === 'fanfareBig') {
       const notes = name === 'fanfare' ? [[523, 0], [659, 0.14], [784, 0.28], [1046, 0.42, 0.5]] : [[523, 0], [523, 0.12], [523, 0.24], [659, 0.36, 0.25], [784, 0.62], [659, 0.76], [784, 0.9], [1046, 1.04, 0.9]];
@@ -430,7 +483,7 @@ const Sfx = {
 };
 
 const modeName = h => MODES[h.mode || 'deck'].name;
-const historyRow = h => `<div class="row"><span>${fmtDate(h.date)}<br><small class="muted">${modeName(h)}</small></span><span>${h.cards} / ${h.total || 52} cards${otherTags(h).length ? `<br><small class="wtag">${esc(otherTags(h).join(' · '))}</small>` : ''}${h.fz ? `<br>${fzPlate(h.fz, true)}` : ''}</span><b>${h.points} pts</b></div>`;
+const historyRow = h => `<div class="row"><span>${fmtDate(h.date)}<br><small class="muted">${modeName(h)}</small></span><span>${h.cards} / ${h.total || 52} cards${otherTags(h).length ? `<br><small class="wtag">${esc(otherTags(h).join(' · '))}</small>` : ''}${lookOf(h) ? `<br>${plateOf(h, true)}` : ''}</span><b>${h.points} pts</b></div>`;
 
 const ICON_DECK = '<svg viewBox="0 0 52 52" width="44" height="44" aria-hidden="true"><rect x="10" y="16" width="32" height="26" rx="4" fill="none" stroke="#8e6f27" stroke-width="2.5"/><path d="M13 12h26M16 8h20" stroke="#8e6f27" stroke-width="2.5" stroke-linecap="round"/><path d="M18 33l5-6 4 4 7-9" fill="none" stroke="#2E8B57" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICON_GEAR = '<svg viewBox="0 0 52 52" width="44" height="44" aria-hidden="true"><g fill="none" stroke="#8e6f27" stroke-width="2.5" stroke-linecap="round"><circle cx="26" cy="26" r="7"/><path d="M26 8v6M26 38v6M8 26h6M38 26h6M13.3 13.3l4.3 4.3M34.4 34.4l4.3 4.3M13.3 38.7l4.3-4.3M34.4 17.6l4.3-4.3"/><circle cx="26" cy="26" r="13"/></g></svg>';
@@ -519,7 +572,7 @@ function playerCard() {
 
 function mydeck() {
   const h = db.history, bs = db.baselines, b = currentBaseline(), first = bs[0];
-  const hand = h.slice(0, 3).map(x => `<button class="hcard${x.fz ? ' iron' : ''}" data-go="hand" data-date="${esc(x.date)}"><img src="${backOf(x.mode || 'deck', x.fz)}" alt="">
+  const hand = h.slice(0, 3).map(x => `<button class="hcard${lookOf(x) ? ' m-' + lookOf(x) : ''}" data-go="hand" data-date="${esc(x.date)}"><img src="${backOf(x.mode || 'deck', lookOf(x))}" alt="">
       <span><b>${fmtDate(x.date)}</b><small>${modeName(x)}</small></span>
       <span class="hcard-p">${n0(x.points)}<small>POINTS</small></span><span class="hcard-c">${x.cards} / ${x.total || 52} cards</span></button>`).join('');
   const moves = [['Push', 'push'], ['Sit', 'sit'], ['Bridge', 'bridge'], ['Curl', 'curl'], ['Squat', 'squat']];
@@ -1184,7 +1237,7 @@ function baseline() {
 // The Shuffled screen: this mode's highlights, quick settings (Normal + saved setups), optional Adjust settings, Begin.
 // The deck is dealt when Begin is tapped, so changing settings here costs nothing.
 function startSetup(mode) {
-  render.mode = mode; render.ws = wsNorm(); render.fz = false; render.wsFrom = null; render.wsOpen = false; render.wsSec = 'rest';
+  render.mode = mode; render.ws = wsNorm(); render.fz = false; render.btc = 0; render.modOpen = false; render.wsFrom = null; render.wsOpen = false; render.wsSec = 'rest';
   go('setup');
 }
 function setup() {
@@ -1200,7 +1253,10 @@ function setup() {
   const lbNow = ws.lb || defLb;
   const tags = wsTags(ws);
   const settingsPanel = `<section class="panel wspanel">
-    ${sec('rest', 'Rest &amp; timers', `${ws.rest ? `Rest ${ws.rest}s` : 'No rest'} · chime ${ws.chime ? 'on' : 'off'} · auto-start ${ws.auto ? 'on' : 'off'}`,
+    ${render.btc ? sec('rest', 'Rest &amp; timers', `Rest off (Beat the Clock) · auto-start ${ws.auto ? 'on' : 'off'}`,
+      `<div class="lockbanner"><span class="lbic">${CLOCK_ICON}</span><span><b>Rest timer is off</b><small>Beat the Clock is on. Turn it off in Modifiers to use a rest timer.</small><button class="lblink" id="go-mods">Go to Modifiers ›</button></span></div>`
+      + tog('auto', 'Auto-start timed cards', 'Planks, wall sits and holds start when the card flips'))
+    : sec('rest', 'Rest &amp; timers', `${ws.rest ? `Rest ${ws.rest}s` : 'No rest'} · chime ${ws.chime ? 'on' : 'off'} · auto-start ${ws.auto ? 'on' : 'off'}`,
       row('Rest between cards', seg('rest', [[0, 'Off'], [15, '15s'], [30, '30s'], [45, '45s'], [60, '60s'], [90, '90s']], 'seg6'), 'tap to skip')
       + tog('chime', 'Chime when rest ends', ws.rest ? '' : 'Turn on a rest timer to use this')
       + tog('auto', 'Auto-start timed cards', 'Planks, wall sits and holds start when the card flips'))}
@@ -1215,33 +1271,44 @@ function setup() {
       + row('Skip limit', seg('skips', [[-1, 'Unlimited'], [3, '3'], [0, 'None']], 'seg3')))}
     ${tags.length ? `<p class="wstagnote">This hand will be tagged <b>${esc(tags.join(' · '))}</b> in your history.</p>` : ''}
     ${custom || from ? '<button class="wsreset" data-qs="normal">Back to Normal</button>' : ''}</section>`;
+  // Modifiers: Fatigue and Beat the Clock. Switches for this workout only (not part of quick settings), folded up by default.
+  const em = '<em>+PTS</em>', mul = btcMult(ws);
+  const modSum = [render.fz ? 'Fatigue on' : '', render.btc ? `BtC ${render.btc} min` : ''].filter(Boolean).join(' · ') || 'Fatigue and Beat the Clock are off';
+  const modsPanel = `<section class="panel mods"><button class="acc${render.modOpen ? ' open' : ''}" id="mods-acc"><span><b class="ttl">Modifiers</b><small class="ttlsub">${modSum}</small></span><i>›</i></button>
+    ${render.modOpen ? `<label class="switch"><span><b>Fatigue ${em}</b><small>Every 5 cards: ${mode === 'classic' ? '+1 rep' : 'reps +10%'} and +1 point per card</small></span><input type="checkbox" data-fz="1"${render.fz ? ' checked' : ''}><i></i></label>
+    <label class="switch"><span><b>Beat the Clock ${em}</b><small>Clear the deck before time runs out. Rest timer is off.</small></span><input type="checkbox" data-btc="1"${render.btc ? ' checked' : ''}><i></i></label>
+    ${render.btc ? `<div class="seg seg3">${[15, 30, 45].map(m => `<button class="${render.btc === m ? 'on' : ''}" data-btcmin="${m}">${m} min</button>`).join('')}</div>
+    <p class="btcnote">Each full minute left: <b>+${BTC_RATE[render.btc]} pt${BTC_RATE[render.btc] === 1 ? '' : 's'}</b>${mul.parts.length ? ` × ${mul.parts.join(' × ')}` : ''}</p>` : ''}` : ''}</section>`;
   $app.innerHTML = `
     <header class="top shead"><div><small>${MODES[mode].name}</small><h1>Shuffled</h1><p>Cut the deck. Begin.</p></div>
       <div class="scol"><div class="sfan" aria-hidden="true"><span style="color:${SUITS.U.color}">${SUITS.U.symbol}</span><span style="color:${SUITS.A.color}">${SUITS.A.symbol}</span><span style="color:${SUITS.G.color}">${SUITS.G.symbol}</span></div>
       <button class="rulesbtn" id="rules">${RULES_ICON}Rules</button></div></header>
     ${mode === 'deck' && pref().reminder && retestDue() ? `<button class="duebar" data-go="baseline"><span>Your baseline is ${daysSince(currentBaseline().date)} days old.</span><b>Retest ›</b></button>` : ''}
-    <section class="panel hlwrap"><div class="hlcard"><img src="${backOf(mode, render.fz)}" alt="Card back"><p class="muted small">${deckCount(ws)} cards ready</p></div>
+    <section class="panel hlwrap"><div class="hlcard"><img src="${backOf(mode, lookOf({ fz: render.fz, btc: render.btc }))}" alt="Card back"><p class="muted small">${deckCount(ws)} cards ready</p></div>
       <div class="hlside"><div class="wslbl">Your ${mode === 'classic' ? 'Classic' : 'Deck'} stats</div><div class="hlgrid">
         <div><small>Best score</small><b>${n0(st.best)}</b></div><div><small>Best combo</small><b>${st.combo}</b></div>
         <div><small>Clean decks</small><b>${st.clean}</b></div><div><small>Times played</small><b>${st.played}</b></div></div></div></section>
-    <section class="panel"><div class="wslbl">Quick settings</div>
+    ${modsPanel}
+    <section class="panel"><b class="ttl">Quick Settings</b>
       <div class="qs">${chip('normal', 'Normal', !from && !custom)}${wsSets().map(x => chip(x.id, x.name, from && from.id === x.id && !custom)).join('')}${custom ? '<button class="on cus" data-qs="custom">Custom</button>' : ''}</div>
       ${open ? '' : `<p class="muted small qsum">${esc(wsSummary(ws))}</p>`}
       ${wsSets().length && !open ? '<p class="muted small qhint">Press and hold a saved setup to rename or delete it.</p>' : ''}
       <div class="wtrow"><span><i style="color:${SUITS.A.color}">${SUITS.A.symbol}</i> Curl weight</span>
         <div class="wstep sm"><button data-wstep="-1" aria-label="Lighter">−</button><b>${showWt(lbNow || 0)} ${unitName()}</b><button data-wstep="1" aria-label="Heavier">+</button></div></div></section>
-    <section class="panel fzset"><label class="switch"><span><b>Fatigue <em>+PTS</em></b><small>Every 5 cards: ${mode === 'classic' ? '+1 rep' : 'reps +10%'} and +1 point per card. Stacks with your other settings.</small></span><input type="checkbox" data-fz="1"${render.fz ? ' checked' : ''}><i></i></label></section>
-    ${open ? settingsPanel : `<button class="panel adjust" id="ws-open"><span><b>Adjust settings</b><small>Rest timer, suits, deck size, weight and more</small></span><i>›</i></button>`}
+    ${open ? settingsPanel : `<button class="panel adjust" id="ws-open"><span><b>Advanced Settings</b><small>Rest timer, suits, deck size, weight and more</small></span><i>›</i></button>`}
     <button class="btn primary big" id="begin">Begin</button>
     <button class="btn ghost" id="cancel">Cancel</button>
     <div id="modal"></div>`;
   document.getElementById('begin').onclick = () => {
-    db.game = newGame(mode, db.classicLb, render.ws, render.wsFrom, render.fz); db.game.flipped = true; save();
+    db.game = newGame(mode, db.classicLb, render.ws, render.wsFrom, render.fz, render.btc); db.game.flipped = true; save();
     Sfx.play('shuffle'); play.delay = 0.7; go('play');
   };
   document.getElementById('cancel').onclick = () => { if (dealing) return; motionOn() ? setupToFlip(mode) : go('flip'); };
   const o = document.getElementById('ws-open'); if (o) o.onclick = () => { render.wsOpen = true; refreshSetup(); };
   document.getElementById('rules').onclick = () => showRules(mode);
+  document.getElementById('mods-acc').onclick = () => { render.modOpen = !render.modOpen; refreshSetup(); };
+  const gm = document.getElementById('go-mods');
+  if (gm) gm.onclick = () => { render.modOpen = true; setup(); const el = $app.querySelector('.mods'); if (el) el.scrollIntoView({ block: 'start', behavior: motionOn() ? 'smooth' : 'auto' }); };
   wireQsHold();
   if (!db.rulesSeen && !document.querySelector('.coach')) setTimeout(rulesCoach, motionOn() ? 1300 : 50);
 }
@@ -1299,6 +1366,8 @@ function setupClick(e) {
     render.ws.suits = Object.keys(SUITS).filter(k => k === x ? !cur.includes(k) : cur.includes(k)).join('');
     refreshSetup(); return true;
   }
+  const bm = e.target.closest('[data-btcmin]');
+  if (bm) { render.btc = +bm.dataset.btcmin; refreshSetup(); return true; }
   const w = e.target.closest('[data-wstep]');
   if (w) {
     const def = render.mode === 'classic' ? db.classicLb : (currentBaseline() || {}).lb;
@@ -1313,6 +1382,8 @@ function setupClick(e) {
 document.addEventListener('change', e => {
   // Fatigue is a modifier on top of the settings: it isn't part of quick settings and resets to off each workout.
   const f = e.target.closest('input[data-fz]'); if (f && render.view === 'setup') { render.fz = f.checked; refreshSetup(); return; }
+  // Beat the Clock works the same way; turning it on starts at 15 minutes.
+  const t = e.target.closest('input[data-btc]'); if (t && render.view === 'setup') { render.btc = t.checked ? 15 : 0; refreshSetup(); return; }
   const i = e.target.closest('input[data-ws]'); if (!i || render.view !== 'setup') return;
   render.ws[i.dataset.ws] = i.checked; refreshSetup();
 });
@@ -1397,6 +1468,7 @@ function play() {
     </div>
     <div id="modal"></div>`;
   if (secs) Timer.wire(secs, c);
+  if (g.btc) Clock.start(g);
   // A new card on screen: flip sound, or the wildcard sound. play.delay lets a bonus/skip/shuffle sound go first.
   const key = `${g.done.length}-${g.skips}-${g.deck.length}-${id}`;
   const fresh = play.key !== key;
@@ -1414,7 +1486,7 @@ function play() {
     const wasW2 = id === 'W2' && !isRepeat;
     discard(false); Timer.stop(); const n = g.log.length, t = completeCurrent(g);
     // Rest timer between cards (not after Double Down, which is just an instruction, and not after the last card).
-    if (ws.rest && !wasW2 && g.deck.length) g.restUntil = Date.now() + ws.rest * 1000;
+    if (ws.rest && !g.btc && !wasW2 && g.deck.length) g.restUntil = Date.now() + ws.rest * 1000;
     save();
     if (g.log.slice(n).some(l => l.bonus)) { Sfx.play('bonus'); Sfx.buzz('bonus', [60, 40, 90]); play.delay = 0.45; }
     toast(t); render(); fzLevelUp(g);
@@ -1430,6 +1502,66 @@ function play() {
     document.getElementById('no').onclick = () => { finishGame(g); go('results'); };
     document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };
   };
+}
+
+// ---------- Beat the Clock during a workout: the clock in the top bar, pausing, and time running out ----------
+const CLOCK_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>';
+const PAUSE_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+const clockStat = g => { const ms = btcLeft(g), red = ms <= 60000;
+  return `<div class="clk${red ? ' red' : ''}"><b><span id="btc-t">${Timer.fmt(Math.ceil(ms / 1000))}</span><button class="pz" id="btc-pause" aria-label="Pause the clock">${PAUSE_ICON}</button></b><small id="btc-l">${red ? 'last minute' : 'clock'}</small></div>`; };
+const Clock = {
+  iv: null,
+  stop() { clearInterval(Clock.iv); Clock.iv = null; },
+  start(g) {
+    Clock.stop();
+    const pb = document.getElementById('btc-pause'); if (pb) pb.onclick = () => btcPause(g);
+    if (g.btc.out) return timeUp(g);
+    if (g.btc.paused != null) return pausedView(g);
+    Clock.iv = setInterval(() => Clock.tick(g), 250); Clock.tick(g);
+  },
+  tick(g) {
+    if (db.game !== g || !g.btc || g.btc.paused != null) return Clock.stop();
+    const ms = btcLeft(g), t = document.getElementById('btc-t'), red = ms <= 60000;
+    if (t) { t.textContent = Timer.fmt(Math.ceil(ms / 1000)); const k = t.closest('.clk'); k.classList.toggle('red', red); document.getElementById('btc-l').textContent = red ? 'last minute' : 'clock'; }
+    // One chime with a minute to go.
+    if (!g.btc.chimed && red && ms > 0) { g.btc.chimed = true; save(); Sfx.play('rest'); Sfx.buzz('zero', [150, 80, 150]); }
+    if (ms <= 0) timeUp(g);
+  },
+};
+// Pause: the first time, ask first, because pausing gives up the time bonus.
+function btcPause(g) {
+  if (dealing || g.btc.out) return;
+  const doPause = () => { g.btc.paused = btcLeft(g); g.btc.forfeit = true; save(); Clock.stop(); const m = document.getElementById('modal'); if (m) m.innerHTML = ''; pausedView(g); };
+  if (g.btc.forfeit) return doPause();
+  document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet"><h2>Pause the clock?</h2>
+    <p class="muted">The clock stops, but you'll lose the time bonus for this workout. Clearing the deck still earns the clean-deck bonus.</p>
+    <button class="btn primary" id="pz-yes">Pause</button><button class="btn ghost" id="pz-no">Keep going</button></div></div>`;
+  document.getElementById('pz-yes').onclick = doPause;
+  document.getElementById('pz-no').onclick = () => { document.getElementById('modal').innerHTML = ''; };
+}
+function pausedView(g) {
+  document.querySelectorAll('.btc-ov').forEach(x => x.remove());
+  document.body.insertAdjacentHTML('beforeend', `<div class="btc-ov pz-dim"><div class="k">PAUSED</div><b>${Timer.fmt(Math.ceil(g.btc.paused / 1000))}</b>
+    <p>The clock is stopped. Time bonus is off for this workout.</p><button class="btn primary big" id="pz-resume">Resume</button><button class="btn ghost" id="pz-end">End workout</button></div>`);
+  document.getElementById('pz-resume').onclick = () => { g.btc.end = Date.now() + g.btc.paused; g.btc.paused = null; save(); document.querySelectorAll('.btc-ov').forEach(x => x.remove()); Clock.start(g); };
+  document.getElementById('pz-end').onclick = () => { document.querySelectorAll('.btc-ov').forEach(x => x.remove()); const e = document.getElementById('end'); if (e) e.click(); };
+}
+// Time's up: a TIME! stamp, then "Did you finish this card?" Yes counts it. Either way the workout ends.
+function timeUp(g) {
+  Clock.stop(); Timer.stop();
+  const first = !g.btc.out;
+  if (first) { g.btc.out = true; g.btc.stopped = 0; save(); Sfx.play('buzzer'); Sfx.buzz('zero', [400, 120, 400]); }
+  document.querySelectorAll('.btc-ov').forEach(x => x.remove());
+  const m = document.getElementById('modal'); if (m) m.innerHTML = '';
+  const id = g.repeat || g.deck[0], c = id && id !== 'REPEAT' ? cardInfo(id, g.mode) : null;
+  const lab = c ? cardLabel(id, g.baseline, g.doubleNext && !g.repeat, g.mode, wsNorm(g.ws).pct, fzLevel(g)) : null;
+  const t = document.getElementById('btc-t'); if (t) { t.textContent = '0:00'; t.closest('.clk').classList.add('red'); }
+  document.body.insertAdjacentHTML('beforeend', `<div class="btc-ov tu-dim"></div><div class="btc-ov tu-stamp${first && motionOn() ? ' pop' : ''}">TIME!</div>
+    <div class="btc-ov tu-bar"><p>Did you finish this card?</p>${c ? `<div class="muted small">${esc(c.name)}${lab && id !== 'W2' ? ` · ${esc(lab.main.toLowerCase())}` : ''}</div>` : ''}
+    <button class="btn primary" id="tu-yes">Yes, count it</button><button class="btn" id="tu-no">No, don't count it</button></div>`);
+  const end = yes => { if (yes && g.deck.length) completeCurrent(g); finishGame(g); go('results'); };
+  document.getElementById('tu-yes').onclick = () => end(true);
+  document.getElementById('tu-no').onclick = () => end(false);
 }
 
 // ---------- Card transitions during a workout ("Deal & Flip") ----------
@@ -1458,7 +1590,7 @@ async function dealIn(card, mode, stayDown) {
     else {
       card.style.visibility = 'hidden';
       b = document.createElement('div'); b.className = 'flyback';
-      Object.assign(b.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.width * 1.4 + 'px', backgroundImage: `url("${backOf(mode, db.game && db.game.fz)}")` });
+      Object.assign(b.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.width * 1.4 + 'px', backgroundImage: `url("${backOf(mode, lookOf(db.game))}")` });
       document.body.appendChild(b);
       await cardAnim(b, [{ transform: from }, { transform: 'none' }], { duration: 440, delay: 160, easing: 'cubic-bezier(.2,.8,.3,1)' });
       await cardAnim(b, flipKF(0, 90), { duration: 150, easing: 'cubic-bezier(.5,0,.8,.4)' });
@@ -1507,14 +1639,14 @@ function fzLevelUp(g) {
   document.getElementById('fz-ok').onclick = close;
   document.getElementById('fz-bg').onclick = e => { if (e.target.id === 'fz-bg') close(); };
 }
-const scorebar = (g, left) => `<div class="scorebar"><div><b>${g.points}</b><small>points</small></div><div><b>${g.done.length}</b><small>of ${g.total || 52} done</small></div><div><b>${left}</b><small>left</small></div></div>`;
+const scorebar = (g, left) => `<div class="scorebar${g.btc ? ' c4' : ''}"><div><b>${g.points}</b><small>points</small></div><div><b>${g.done.length}</b><small>of ${g.total || 52} done</small></div><div><b>${left}</b><small>left</small></div>${g.btc ? clockStat(g) : ''}</div>`;
 // Rest between cards (Adjust settings > Rest timer). Counts down, chimes if asked, then flips the next card. Tap to skip.
 const Rest = { iv: null, stop() { clearInterval(Rest.iv); Rest.iv = null; } };
 function restView(g) {
   const ws = wsNorm(g.ws), total = ws.rest || 1;
   $app.innerHTML = `
     ${scorebar(g, g.deck.length)}${fzRibbon(g)}
-    <div class="card restcard${g.fz ? ' fzcard' : ''}"><div class="rback" style="background-image:url('${backOf(g.mode, g.fz)}')">
+    <div class="card restcard${g.fz ? ' fzcard' : ''}"><div class="rback" style="background-image:url('${backOf(g.mode, lookOf(g))}')">
       <section class="restbox"><small>Rest</small>
       <div class="dial">${Timer.ring(150, 1, 8)}<b id="rest-n"></b></div>
       <p>Next card coming up</p></section></div></div>
@@ -1657,19 +1789,44 @@ function results() {
   const r = db.lastResult;
   if (!r) return go('menu');
   const bonus = r.log.filter(l => l.bonus && l.pts !== 0);
+  const tags = (r.btc ? [`BtC ${r.btc.min}`] : []).concat(otherTags(r));
+  const bmath = l => l.id === 'BTC' && r.btc ? `<small class="bm">${Timer.fmt(r.btc.left)} left → ${esc(btcMath(r.btc, r.ws))}</small>` : '';
   $app.innerHTML = `
-    <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1><p class="muted">${modeName(r)}${otherTags(r).length ? ` · ${esc(otherTags(r).join(' · '))}` : ''}</p>${r.fz ? `<div class="fzwrap left">${fzPlate(r.fz)}</div>` : ''}</header>
+    <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1><p class="muted">${modeName(r)}${tags.length ? ` · ${esc(tags.join(' · '))}` : ''}</p>${lookOf(r) ? `<div class="fzwrap left">${plateOf(r)}</div>` : ''}</header>
     <section class="panel center">
       <div class="bigscore"><b>${r.points}</b><span>points</span></div>
       <div class="bigscore small"><b>${r.cards} / ${r.total || 52}</b><span>cards completed</span></div>
       ${r.skips ? `<p class="muted">${r.skips} skip${r.skips > 1 ? 's' : ''}</p>` : ''}
     </section>
+    ${r.btc ? btcPanel(r) : ''}
     ${r.fz ? fzPanel(r.fz) : ''}
-    ${bonus.length ? `<section class="panel"><h2>Bonuses and penalties</h2>${bonus.map(l => `<div class="row"><span>${esc(l.note)}</span><b>${l.pts > 0 ? '+' : ''}${l.pts}</b></div>`).join('')}</section>` : ''}
+    ${bonus.length ? `<section class="panel"><h2>Bonuses and penalties</h2>${bonus.map(l => `<div class="row"><span>${esc(l.note)}${bmath(l)}</span><b>${l.pts > 0 ? '+' : ''}${l.pts}</b></div>`).join('')}</section>` : ''}
     <section class="panel"><button class="btn primary big" data-go="menu">Main menu</button></section>
     <div id="modal"></div>`;
   render.view = null;
-  if (r.ask && signedIn) askSaveSheet(r);
+  if (r.btc && r.btc.cleared && !r.btc.paused && !r.btc.seen) { r.btc.seen = true; save(); btcClearedPop(r); }
+  else if (r.ask && signedIn) askSaveSheet(r);
+}
+// Results: the Beat the Clock panel (time used against time left, and the time bonus).
+function btcPanel(r) {
+  const b = r.btc, total = b.min * 60, w = Math.min(100, Math.round(b.used / total * 100));
+  const why = b.out ? 'Clear the deck before time runs out to earn it' : b.paused ? 'The clock was paused, so there is no time bonus'
+    : !b.cleared ? 'Clear the whole deck to earn it' : esc(btcMath(b, r.ws));
+  return `<section class="panel btcp"><h2>Beat the Clock · ${b.min} min</h2><div class="tbar${b.out ? ' out' : ''}"><i style="width:${b.out ? 100 : w}%"></i></div>
+    <div class="tlbl"><span>${Timer.fmt(b.used)} used</span><span>${b.out ? 'Time ran out' : `${Timer.fmt(b.left)} left`}</span></div>
+    <div class="row last"><span>Time bonus<small>${why}</small></span><b>${b.bonus ? '+' + b.bonus : 0}</b></div></section>`;
+}
+// The moment the deck is cleared in time: minutes left, the bonus math and the total.
+function btcClearedPop(r) {
+  const m = document.getElementById('modal'); if (!m) return;
+  const b = r.btc, parts = btcMult(r.ws).parts;
+  Sfx.play('bonus', 0.3);
+  m.innerHTML = `<div class="modal fzmodal" id="tb-bg"><div class="fzpop tbpop"><small>Deck cleared</small><b>${Timer.fmt(b.left)} left</b><p>You beat the clock!</p>
+    <div class="tbmath"><span>${b.mins} min</span><i>×</i><span>${BTC_RATE[b.min]} pt${BTC_RATE[b.min] === 1 ? '' : 's'}</span>${parts.map(x => `<i>×</i><span>${x}</span>`).join('')}</div>
+    <div class="tbtot">+${b.bonus} pts</div><button class="btn primary" id="tb-ok">See results</button></div></div>`;
+  const close = () => { m.innerHTML = ''; if (r.ask && signedIn) askSaveSheet(r); };
+  document.getElementById('tb-ok').onclick = close;
+  document.getElementById('tb-bg').onclick = e => { if (e.target.id === 'tb-bg') close(); };
 }
 // After a workout with changed settings: save them as a named quick setting, or update the saved setup they came from.
 function askSaveSheet(r, asNew) {
@@ -1710,7 +1867,7 @@ function hand() {
   // Play by play: one row per card. A bonus or penalty is shown under the card that earned it, not as a row of its own.
   const sign = v => `${v > 0 ? '+' : ''}${v}`, items = [], extras = [];
   log.forEach(l => {
-    if (l.id === 'CLEAN') return extras.push(l);
+    if (l.id === 'CLEAN' || l.id === 'BTC') return extras.push(l);
     if (/^Skip chain/.test(l.note)) return items.push({ id: l.id, pts: 0, note: 'Skipped, moved to bottom', adds: [l] });
     if (l.bonus) { const last = items[items.length - 1]; return last ? last.adds.push(l) : extras.push(l); }
     items.push(Object.assign({ adds: [] }, l));
@@ -1721,8 +1878,8 @@ function hand() {
     + extras.map(a => `<div class="row hp-row">${addLine(a)}</div>`).join('');
   $app.innerHTML = `
     <header class="top">${backTo('mydeck', 'MyDeck')}<div class="orn"><i></i><b>✦</b><h1>${MON[d.getMonth()]} ${d.getDate()}</h1><b>✦</b><i></i></div>
-      <p class="hp-sub">${modeName(h)}${otherTags(h).length ? ` · ${esc(otherTags(h).join(' · '))}` : ''} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p>${h.fz ? `<div class="fzwrap">${fzPlate(h.fz)}</div>` : ''}</header>
-    ${n ? `<div class="hp-fan${h.fz ? ' iron' : ''}">${fan}</div>` : ''}
+      <p class="hp-sub">${modeName(h)}${otherTags(h).length ? ` · ${esc(otherTags(h).join(' · '))}` : ''} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p>${lookOf(h) ? `<div class="fzwrap">${plateOf(h)}</div>` : ''}</header>
+    ${n ? `<div class="hp-fan${lookOf(h) ? ' m-' + lookOf(h) : ''}">${fan}</div>` : ''}
     <div class="hp-tiles"><div><b>${n0(h.points)}</b><small>Points</small></div><div><b>${h.cards}</b><small>Cards</small></div><div><b>${h.skips || 0}</b><small>Skips</small></div><div><b>${bestRunOf(h)}</b><small>Best combo</small></div></div>
     <section class="panel"><h2>Play by play</h2>${rows || '<p class="muted small">Card-by-card detail is only kept for your 50 most recent workouts.</p>'}</section>
     ${render.confirmDelHand ? `<section class="panel confirm" id="hand-del-panel"><h2>Delete this workout?</h2>
