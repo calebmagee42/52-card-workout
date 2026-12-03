@@ -516,3 +516,16 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .fzclimb i { flex: 1; background: var(--line); border-radius: 4px 4px 0 0; }
 .fzclimb i.on { background: var(--gold); }
 .row.last { border-bottom: 0; }
+/* Fatigue hands: hammered-iron edge on the mini, iron-edged fan cards, and the riveted FATIGUE nameplate */
+.hcard.iron { box-shadow: 0 0 0 3px #2e3136, 0 0 0 4px #7d8287, 0 8px 18px rgba(0,0,0,.35); }
+.hp-fan.iron .hp-c { box-shadow: 0 0 0 3px #2e3136, inset 0 0 0 1px #7d8287, 0 4px 10px rgba(0,0,0,.35); }
+.fzwrap { text-align: center; }
+.fzplate { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; padding: 5px 14px; border-radius: 7px; border: 2px solid #24282c;
+  background: linear-gradient(135deg, #b9bec4, #6e747b 35%, #9aa0a7 55%, #3e4349); color: #1d2024; font: 700 12px/1.2 Arial, sans-serif; letter-spacing: 3px;
+  box-shadow: 0 3px 8px rgba(0,0,0,.4); white-space: nowrap; }
+.fzplate small { font-size: 10px; letter-spacing: 1px; opacity: .85; }
+.fzplate i { width: 7px; height: 7px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #eef0f2, #8d939a 45%, #2c3035); }
+.row .fzplate { margin-top: 4px; padding: 3px 8px; gap: 5px; font-size: 9px; letter-spacing: 2px; box-shadow: 0 2px 4px rgba(0,0,0,.3); }
+.row .fzplate small { font-size: 8px; letter-spacing: .5px; }
+.row .fzplate i { width: 5px; height: 5px; }
+.fzwrap.left { text-align: left; }

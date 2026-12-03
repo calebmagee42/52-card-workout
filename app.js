@@ -91,7 +91,13 @@ function cardInfo(id, mode) {
 }
 // Card back shown on the shuffle screen, one per game mode.
 const CARD_BACKS = { deck: 'cards/back-deck.svg', classic: 'cards/back-classic.svg' };
-const MENU_BACK = 'cards/back-menu.svg';   // the Flip card on the main menu
+const MENU_BACK = 'cards/back-menu.svg';
+// A Fatigue workout uses an iron-bordered card back with a FATIGUE plate (cards/back-*-fz.svg).
+const backOf = (mode, fz) => (CARD_BACKS[mode] || CARD_BACKS.deck).replace('.svg', fz ? '-fz.svg' : '.svg');
+// The iron nameplate shown on a Fatigue hand: peak level and the points Fatigue added.
+const fzPlate = (f, short) => f ? `<span class="fzplate"><i></i>FATIGUE <small>· ${short ? `LVL ${f.top || 0}` : `PEAK LVL ${f.top || 0} · ${f.pts >= 0 ? '+' : ''}${f.pts || 0} PTS`}</small><i></i></span>` : '';
+// Tags without Fatigue (it gets the nameplate instead).
+const otherTags = h => wsTags(h && h.ws);   // the Flip card on the main menu
 const cardImage = (id, mode) => (mode === 'classic' && id[0] !== 'W' ? `cards/classic/${id}.webp` : `cards/${id}.webp`);
 
 // Returns {main, sub} text for a card, with reps doubled when asked.
@@ -424,7 +430,7 @@ const Sfx = {
 };
 
 const modeName = h => MODES[h.mode || 'deck'].name;
-const historyRow = h => `<div class="row"><span>${fmtDate(h.date)}<br><small class="muted">${modeName(h)}</small></span><span>${h.cards} / ${h.total || 52} cards${tagLine(h)}</span><b>${h.points} pts</b></div>`;
+const historyRow = h => `<div class="row"><span>${fmtDate(h.date)}<br><small class="muted">${modeName(h)}</small></span><span>${h.cards} / ${h.total || 52} cards${otherTags(h).length ? `<br><small class="wtag">${esc(otherTags(h).join(' · '))}</small>` : ''}${h.fz ? `<br>${fzPlate(h.fz, true)}` : ''}</span><b>${h.points} pts</b></div>`;
 
 const ICON_DECK = '<svg viewBox="0 0 52 52" width="44" height="44" aria-hidden="true"><rect x="10" y="16" width="32" height="26" rx="4" fill="none" stroke="#8e6f27" stroke-width="2.5"/><path d="M13 12h26M16 8h20" stroke="#8e6f27" stroke-width="2.5" stroke-linecap="round"/><path d="M18 33l5-6 4 4 7-9" fill="none" stroke="#2E8B57" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICON_GEAR = '<svg viewBox="0 0 52 52" width="44" height="44" aria-hidden="true"><g fill="none" stroke="#8e6f27" stroke-width="2.5" stroke-linecap="round"><circle cx="26" cy="26" r="7"/><path d="M26 8v6M26 38v6M8 26h6M38 26h6M13.3 13.3l4.3 4.3M34.4 34.4l4.3 4.3M13.3 38.7l4.3-4.3M34.4 17.6l4.3-4.3"/><circle cx="26" cy="26" r="13"/></g></svg>';
@@ -513,7 +519,7 @@ function playerCard() {
 
 function mydeck() {
   const h = db.history, bs = db.baselines, b = currentBaseline(), first = bs[0];
-  const hand = h.slice(0, 3).map(x => `<button class="hcard" data-go="hand" data-date="${esc(x.date)}"><img src="${CARD_BACKS[x.mode || 'deck']}" alt="">
+  const hand = h.slice(0, 3).map(x => `<button class="hcard${x.fz ? ' iron' : ''}" data-go="hand" data-date="${esc(x.date)}"><img src="${backOf(x.mode || 'deck', x.fz)}" alt="">
       <span><b>${fmtDate(x.date)}</b><small>${modeName(x)}</small></span>
       <span class="hcard-p">${n0(x.points)}<small>POINTS</small></span><span class="hcard-c">${x.cards} / ${x.total || 52} cards</span></button>`).join('');
   const moves = [['Push', 'push'], ['Sit', 'sit'], ['Bridge', 'bridge'], ['Curl', 'curl'], ['Squat', 'squat']];
@@ -1214,7 +1220,7 @@ function setup() {
       <div class="scol"><div class="sfan" aria-hidden="true"><span style="color:${SUITS.U.color}">${SUITS.U.symbol}</span><span style="color:${SUITS.A.color}">${SUITS.A.symbol}</span><span style="color:${SUITS.G.color}">${SUITS.G.symbol}</span></div>
       <button class="rulesbtn" id="rules">${RULES_ICON}Rules</button></div></header>
     ${mode === 'deck' && pref().reminder && retestDue() ? `<button class="duebar" data-go="baseline"><span>Your baseline is ${daysSince(currentBaseline().date)} days old.</span><b>Retest ›</b></button>` : ''}
-    <section class="panel hlwrap"><div class="hlcard"><img src="${CARD_BACKS[mode]}" alt="Card back"><p class="muted small">${deckCount(ws)} cards ready</p></div>
+    <section class="panel hlwrap"><div class="hlcard"><img src="${backOf(mode, render.fz)}" alt="Card back"><p class="muted small">${deckCount(ws)} cards ready</p></div>
       <div class="hlside"><div class="wslbl">Your ${mode === 'classic' ? 'Classic' : 'Deck'} stats</div><div class="hlgrid">
         <div><small>Best score</small><b>${n0(st.best)}</b></div><div><small>Best combo</small><b>${st.combo}</b></div>
         <div><small>Clean decks</small><b>${st.clean}</b></div><div><small>Times played</small><b>${st.played}</b></div></div></div></section>
@@ -1452,7 +1458,7 @@ async function dealIn(card, mode, stayDown) {
     else {
       card.style.visibility = 'hidden';
       b = document.createElement('div'); b.className = 'flyback';
-      Object.assign(b.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.width * 1.4 + 'px', backgroundImage: `url("${CARD_BACKS[mode] || CARD_BACKS.deck}")` });
+      Object.assign(b.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.width * 1.4 + 'px', backgroundImage: `url("${backOf(mode, db.game && db.game.fz)}")` });
       document.body.appendChild(b);
       await cardAnim(b, [{ transform: from }, { transform: 'none' }], { duration: 440, delay: 160, easing: 'cubic-bezier(.2,.8,.3,1)' });
       await cardAnim(b, flipKF(0, 90), { duration: 150, easing: 'cubic-bezier(.5,0,.8,.4)' });
@@ -1508,7 +1514,7 @@ function restView(g) {
   const ws = wsNorm(g.ws), total = ws.rest || 1;
   $app.innerHTML = `
     ${scorebar(g, g.deck.length)}${fzRibbon(g)}
-    <div class="card restcard${g.fz ? ' fzcard' : ''}"><div class="rback" style="background-image:url('${CARD_BACKS[g.mode] || CARD_BACKS.deck}')">
+    <div class="card restcard${g.fz ? ' fzcard' : ''}"><div class="rback" style="background-image:url('${backOf(g.mode, g.fz)}')">
       <section class="restbox"><small>Rest</small>
       <div class="dial">${Timer.ring(150, 1, 8)}<b id="rest-n"></b></div>
       <p>Next card coming up</p></section></div></div>
@@ -1652,7 +1658,7 @@ function results() {
   if (!r) return go('menu');
   const bonus = r.log.filter(l => l.bonus && l.pts !== 0);
   $app.innerHTML = `
-    <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1><p class="muted">${modeName(r)}${handTags(r).length ? ` · ${esc(handTags(r).join(' · '))}` : ''}</p></header>
+    <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1><p class="muted">${modeName(r)}${otherTags(r).length ? ` · ${esc(otherTags(r).join(' · '))}` : ''}</p>${r.fz ? `<div class="fzwrap left">${fzPlate(r.fz)}</div>` : ''}</header>
     <section class="panel center">
       <div class="bigscore"><b>${r.points}</b><span>points</span></div>
       <div class="bigscore small"><b>${r.cards} / ${r.total || 52}</b><span>cards completed</span></div>
@@ -1715,8 +1721,8 @@ function hand() {
     + extras.map(a => `<div class="row hp-row">${addLine(a)}</div>`).join('');
   $app.innerHTML = `
     <header class="top">${backTo('mydeck', 'MyDeck')}<div class="orn"><i></i><b>✦</b><h1>${MON[d.getMonth()]} ${d.getDate()}</h1><b>✦</b><i></i></div>
-      <p class="hp-sub">${modeName(h)}${handTags(h).length ? ` · ${esc(handTags(h).join(' · '))}` : ''} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p></header>
-    ${n ? `<div class="hp-fan">${fan}</div>` : ''}
+      <p class="hp-sub">${modeName(h)}${otherTags(h).length ? ` · ${esc(otherTags(h).join(' · '))}` : ''} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p>${h.fz ? `<div class="fzwrap">${fzPlate(h.fz)}</div>` : ''}</header>
+    ${n ? `<div class="hp-fan${h.fz ? ' iron' : ''}">${fan}</div>` : ''}
     <div class="hp-tiles"><div><b>${n0(h.points)}</b><small>Points</small></div><div><b>${h.cards}</b><small>Cards</small></div><div><b>${h.skips || 0}</b><small>Skips</small></div><div><b>${bestRunOf(h)}</b><small>Best combo</small></div></div>
     <section class="panel"><h2>Play by play</h2>${rows || '<p class="muted small">Card-by-card detail is only kept for your 50 most recent workouts.</p>'}</section>
     ${render.confirmDelHand ? `<section class="panel confirm" id="hand-del-panel"><h2>Delete this workout?</h2>
