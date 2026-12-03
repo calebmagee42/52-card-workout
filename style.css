@@ -491,3 +491,28 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .wstep.sm button { width: 28px; height: 28px; font-size: 16px; }
 .wstep.sm b { min-width: 54px; font-size: 15px; white-space: nowrap; }
 .cardfly { position: fixed; z-index: 40; transform-origin: 0 0; border-radius: 4%; box-shadow: 0 8px 22px rgba(0,0,0,.4); pointer-events: none; }
+
+/* ---------- Fatigue (per-workout switch) ---------- */
+.fzset { padding-top: 6px; padding-bottom: 14px; }
+.fzset .switch { border-top: 0; margin-top: 0; }
+.fzset .switch b { font: 700 19px Georgia, serif; }
+.fzset .switch em { font: 700 10px system-ui, sans-serif; font-style: normal; letter-spacing: 1.5px; background: var(--ink); color: var(--gold); padding: 3px 7px; border-radius: 6px; margin-left: 6px; vertical-align: 3px; }
+.fzr { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--panel); border-radius: 999px; padding: 6px 8px 6px 14px; margin: 0 0 10px; box-shadow: 0 3px 10px rgba(0,0,0,.25); }
+.fzr b { font: 700 15px Georgia, serif; }
+.fzr small { color: var(--muted); font-size: 12px; }
+.fzp { display: flex; gap: 4px; align-items: center; flex: none; }
+.fzp i { width: 11px; height: 11px; border-radius: 50%; background: var(--line); }
+.fzp i.on { background: var(--gold); }
+.fzp em { font: 700 13px system-ui, sans-serif; font-style: normal; background: var(--ink); color: var(--gold); border-radius: 999px; padding: 5px 10px; margin-left: 6px; white-space: nowrap; }
+.card.fzcard { width: min(100%, 420px, calc((100svh - 340px) * 0.714)); }
+.fzmodal { align-items: center; }
+.fzpop { width: min(300px, calc(100% - 32px)); background: var(--panel); border: 3px solid var(--gold); border-radius: 22px; text-align: center; padding: 20px 18px 18px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+.fzpop small { font: 700 12px system-ui, sans-serif; letter-spacing: 3px; text-transform: uppercase; color: var(--gold-dark); }
+.fzpop b { display: block; font: 700 52px/1 Georgia, serif; margin: 6px 0; }
+.fzpop p { color: var(--muted); margin: 0; }
+.fzchips { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.fzchips span { background: var(--dd); border-radius: 10px; padding: 6px 10px; font-weight: 700; font-size: 14px; }
+.fzclimb { display: flex; align-items: flex-end; gap: 5px; height: 70px; margin: 10px 0 4px; }
+.fzclimb i { flex: 1; background: var(--line); border-radius: 4px 4px 0 0; }
+.fzclimb i.on { background: var(--gold); }
+.row.last { border-bottom: 0; }
