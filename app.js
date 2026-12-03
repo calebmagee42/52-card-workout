@@ -1001,15 +1001,19 @@ async function handClose() {
 }
 // ---------- Game modes <-> Shuffled: the mode's card back glides from its row into the big card on Shuffled.
 // Cancel on Shuffled sends it back to its row. ----------
-function cardFlyer(img) { const r = img.getBoundingClientRect(), c = document.createElement('img'); c.src = img.src; c.className = 'cardfly';
+function cardFlyer(img) { const r = cardBox(img), c = document.createElement('img'); c.src = img.src; c.className = 'cardfly';
   Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); document.body.appendChild(c); return c; }
-const flyTo = (r, t) => `translate(${t.left - r.left}px,${t.top - r.top}px) scale(${t.width / r.width},${t.height / r.height})`;
+// Card backs are 600x840, so sizes come from the width (an image that hasn't been drawn yet can measure 0 tall,
+// which made the card shrink to a sliver on the way). The card lifts a little mid-flight.
+const cardBox = el => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.width * 1.4 }; };
+const flyKF = (r, t) => { const sx = t.width / r.width, dx = t.left - r.left, dy = t.top - r.top;
+  return [{ transform: 'none' }, { transform: `translate(${dx / 2}px,${dy / 2 - 24}px) scale(${(1 + sx) / 2 * 1.06}) rotate(-4deg)`, offset: .5 }, { transform: `translate(${dx}px,${dy}px) scale(${sx})` }]; };
 async function modeToSetup(row) {
   if (dealing) return; dealing = true;
   const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
   let fl;
   try {
-    const img = row.querySelector('img'), r = img.getBoundingClientRect();
+    const img = row.querySelector('img'), r = cardBox(img);
     $app.querySelectorAll('.top,.label,.mode').forEach(e => { if (e !== row) anim(e, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 240 }); });
     fl = cardFlyer(img); img.style.visibility = 'hidden';
     await Promise.all([...row.children].filter(c => c !== img).map(c => anim(c, [{ opacity: 1 }, { opacity: 0 }], { duration: 180 })).concat(anim(row, [{ backgroundColor: getComputedStyle(row).backgroundColor }, { backgroundColor: 'rgba(0,0,0,0)', boxShadow: 'none' }], { duration: 200 })));
@@ -1017,8 +1021,8 @@ async function modeToSetup(row) {
     const target = $app.querySelector('.hlcard img'), parts = [...$app.children].filter(e => e.id !== 'modal');
     parts.forEach(e => e.style.opacity = 0);
     if (target) {
-      const t = target.getBoundingClientRect();
-      await anim(fl, [{ transform: 'none' }, { transform: flyTo(r, t) }], { duration: 480, easing: 'cubic-bezier(.3,.7,.2,1)' });
+      const t = cardBox(target);
+      await anim(fl, flyKF(r, t), { duration: 560, easing: 'cubic-bezier(.3,.7,.2,1)' });
       const hl = target.closest('.panel'); hl.style.opacity = '';
       [...hl.querySelectorAll('.hlside,.hlcard p')].forEach(x => anim(x, [{ opacity: 0 }, { opacity: 1 }], { duration: 260 }));
       anim(hl, [{ backgroundColor: 'rgba(0,0,0,0)', boxShadow: 'none' }, { backgroundColor: getComputedStyle(hl).backgroundColor }], { duration: 260 });
@@ -1036,15 +1040,15 @@ async function setupToFlip(mode) {
   let fl;
   try {
     window.scrollTo(0, 0);
-    const img = $app.querySelector('.hlcard img'), r = img.getBoundingClientRect();
+    const img = $app.querySelector('.hlcard img'), r = cardBox(img);
     fl = cardFlyer(img); img.style.visibility = 'hidden';
     await Promise.all([...$app.children].map(e => anim(e, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 220 })));
     go('flip');
     const row = $app.querySelector(`.mode[data-go="${mode === 'classic' ? 'classic' : 'home'}"]`), fp = [...$app.querySelectorAll('.top,.label,.mode')];
     if (!row) throw 0;
-    const ri = row.querySelector('img'), t = ri.getBoundingClientRect();
+    const ri = row.querySelector('img'), t = cardBox(ri);
     fp.forEach(e => e.style.opacity = 0); ri.style.visibility = 'hidden';
-    await anim(fl, [{ transform: 'none' }, { transform: flyTo(r, t) }], { duration: 460, easing: 'cubic-bezier(.4,0,.2,1)' });
+    await anim(fl, flyKF(r, t), { duration: 540, easing: 'cubic-bezier(.4,0,.2,1)' });
     row.style.opacity = ''; ri.style.visibility = ''; fl.remove();
     [...row.children].filter(c => c !== ri).forEach(c => anim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 240 }));
     anim(row, [{ backgroundColor: 'rgba(0,0,0,0)', boxShadow: 'none' }, { backgroundColor: getComputedStyle(row).backgroundColor }], { duration: 240 });
