@@ -411,7 +411,7 @@ const backTo = (view, label) => `<button class="back" data-go="${view}">‹ ${la
 // Main menu: Flip (pick a game mode), MyDeck (history and baselines), Settings (account).
 function menu() {
   $app.innerHTML = `
-    <header class="menuhead"><div class="suits">${suitDots()}</div><h1>${signedIn ? `Welcome back${userName() ? `, ${esc(userName())}` : ''}` : 'Welcome, guest'}</h1>${pref().reminder && retestDue() ? '<button class="menutag retest" data-go="home">Baseline retest due ›</button>' : '<div class="menutag">Play your cards right</div>'}</header>
+    <header class="menuhead"><div class="suits">${suitDots()}</div><h1>${signedIn ? `Welcome back${userName() ? `, ${esc(userName())}` : ''}` : 'Welcome, guest'}</h1>${pref().reminder && retestDue() ? '<button class="menutag retest" data-go="baseline">Baseline retest due ›</button>' : '<div class="menutag">Play your cards right</div>'}</header>
     <button class="flipcard" data-go="flip" aria-label="Flip: choose a game mode" style="background-image:url(${MENU_BACK})"><span>Flip</span></button>
     <div class="menupair">
       <button class="tile" data-go="mydeck">${ICON_DECK}<b>MyDeck</b><small>History and baselines</small></button>
@@ -999,49 +999,58 @@ async function handClose() {
   $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
   dealing = false;
 }
-// ---------- Game modes <-> a mode's screen ("Row Opens"): the mode's row opens up into the first panel of its screen.
-// Back, the panel folds down into the row. Uses tileBox/boxAt from the Settings transition. ----------
-async function rowOpen(row) {
+// ---------- Game modes <-> Shuffled: the mode's card back glides from its row into the big card on Shuffled.
+// Cancel on Shuffled sends it back to its row. ----------
+function cardFlyer(img) { const r = img.getBoundingClientRect(), c = document.createElement('img'); c.src = img.src; c.className = 'cardfly';
+  Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); document.body.appendChild(c); return c; }
+const flyTo = (r, t) => `translate(${t.left - r.left}px,${t.top - r.top}px) scale(${t.width / r.width},${t.height / r.height})`;
+async function modeToSetup(row) {
   if (dealing) return; dealing = true;
   const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
-  let b;
+  let fl;
   try {
-    const r = row.getBoundingClientRect();
+    const img = row.querySelector('img'), r = img.getBoundingClientRect();
     $app.querySelectorAll('.top,.label,.mode').forEach(e => { if (e !== row) anim(e, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 240 }); });
-    await Promise.all([...row.children].map(ch => anim(ch, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 })));
-    b = tileBox(r); row.style.visibility = 'hidden';
+    fl = cardFlyer(img); img.style.visibility = 'hidden';
+    await Promise.all([...row.children].filter(c => c !== img).map(c => anim(c, [{ opacity: 1 }, { opacity: 0 }], { duration: 180 })).concat(anim(row, [{ backgroundColor: getComputedStyle(row).backgroundColor }, { backgroundColor: 'rgba(0,0,0,0)', boxShadow: 'none' }], { duration: 200 })));
     go(row.dataset.go);
-    const parts = [...$app.querySelectorAll('.top,.panel')], first = $app.querySelector('.panel'), fr = first.getBoundingClientRect();
+    const target = $app.querySelector('.hlcard img'), parts = [...$app.children].filter(e => e.id !== 'modal');
     parts.forEach(e => e.style.opacity = 0);
-    await anim(b, [boxAt(r), boxAt(fr)], { duration: 460, easing: 'cubic-bezier(.3,.7,.2,1)' });
-    first.style.opacity = ''; b.remove();
-    [...first.children].forEach((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: i * 40 }));
-    await Promise.all(parts.filter(e => e !== first).map((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 80 })));
-  } catch (e) { if (!['home', 'classic'].includes(render.view)) go(row.dataset.go); }
-  if (b) b.remove();
+    if (target) {
+      const t = target.getBoundingClientRect();
+      await anim(fl, [{ transform: 'none' }, { transform: flyTo(r, t) }], { duration: 480, easing: 'cubic-bezier(.3,.7,.2,1)' });
+      const hl = target.closest('.panel'); hl.style.opacity = '';
+      [...hl.querySelectorAll('.hlside,.hlcard p')].forEach(x => anim(x, [{ opacity: 0 }, { opacity: 1 }], { duration: 260 }));
+      anim(hl, [{ backgroundColor: 'rgba(0,0,0,0)', boxShadow: 'none' }, { backgroundColor: getComputedStyle(hl).backgroundColor }], { duration: 260 });
+      fl.remove();
+      await Promise.all(parts.filter(e => e !== hl).map((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 60 })));
+    } else { fl.remove(); await Promise.all(parts.map((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 60 }))); }
+  } catch (e) { if (render.view === 'flip') go(row.dataset.go); }
+  if (fl) fl.remove();
   $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
   dealing = false;
 }
-async function rowClose() {
+async function setupToFlip(mode) {
   if (dealing) return; dealing = true;
   const anim = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)).finished;
-  let b;
+  let fl;
   try {
     window.scrollTo(0, 0);
-    const from = render.view, first = $app.querySelector('.panel'), fr = first.getBoundingClientRect();
-    $app.querySelectorAll('.top,.panel').forEach(e => { if (e !== first) anim(e, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 220 }); });
-    await Promise.all([...first.children].map(e => anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 180 })));
-    b = tileBox(fr); first.style.opacity = 0;
+    const img = $app.querySelector('.hlcard img'), r = img.getBoundingClientRect();
+    fl = cardFlyer(img); img.style.visibility = 'hidden';
+    await Promise.all([...$app.children].map(e => anim(e, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 220 })));
     go('flip');
-    const row = $app.querySelector(`.mode[data-go="${from}"]`), fp = [...$app.querySelectorAll('.top,.label,.mode')];
+    const row = $app.querySelector(`.mode[data-go="${mode === 'classic' ? 'classic' : 'home'}"]`), fp = [...$app.querySelectorAll('.top,.label,.mode')];
     if (!row) throw 0;
-    const r = row.getBoundingClientRect(); fp.forEach(e => e.style.opacity = 0);
-    await anim(b, [boxAt(fr), boxAt(r)], { duration: 440, easing: 'cubic-bezier(.4,0,.2,1)' });
-    b.remove(); row.style.opacity = '';
-    [...row.children].forEach(ch => anim(ch, [{ opacity: 0 }, { opacity: 1 }], { duration: 240 }));
+    const ri = row.querySelector('img'), t = ri.getBoundingClientRect();
+    fp.forEach(e => e.style.opacity = 0); ri.style.visibility = 'hidden';
+    await anim(fl, [{ transform: 'none' }, { transform: flyTo(r, t) }], { duration: 460, easing: 'cubic-bezier(.4,0,.2,1)' });
+    row.style.opacity = ''; ri.style.visibility = ''; fl.remove();
+    [...row.children].filter(c => c !== ri).forEach(c => anim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 240 }));
+    anim(row, [{ backgroundColor: 'rgba(0,0,0,0)', boxShadow: 'none' }, { backgroundColor: getComputedStyle(row).backgroundColor }], { duration: 240 });
     await Promise.all(fp.filter(e => e !== row).map((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 70 })));
   } catch (e) { if (render.view !== 'flip') go('flip'); }
-  if (b) b.remove();
+  if (fl) fl.remove();
   $app.querySelectorAll('*').forEach(e => { e.style.opacity = ''; e.style.visibility = ''; e.getAnimations().forEach(a => a.cancel()); });
   dealing = false;
 }
@@ -1101,57 +1110,23 @@ document.addEventListener('submit', e => {
   else Sync.signUp(email, pw, authName);
 });
 
+// The Deck and The Classic go straight to the Shuffled screen. The Deck needs a baseline first; The Classic
+// uses the curl weight from last time (changed on Shuffled). Old links to 'home'/'classic' land here too.
 function classic() {
-  const lastLb = db.classicLb || (currentBaseline() || {}).lb, last = lastLb ? showWt(lastLb) : '';
-  $app.innerHTML = `
-    <header class="top"><button class="back" data-go="flip">‹ Flip</button><h1>The Classic</h1>
-      <p class="muted">${MODES.classic.blurb}</p></header>
-    <section class="panel">
-      <ul class="baselines">
-        ${Object.keys(CLASSIC).map(s => `<li><span style="color:${SUITS[s].color}">${SUITS[s].symbol}</span> ${SUITS[s].name}<b>${CLASSIC[s]}</b></li>`).join('')}
-        <li><span>★</span> Full-Body Finisher<b>10 burpees</b></li>
-      </ul>
-      <p class="muted small">Scoring, streaks, runs, skips and Double Down work the same as The Deck. A full deck is 55 reps per suit.</p>
-    </section>
-    <form class="panel" id="cf">
-      <label class="field"><span><i style="color:${SUITS.A.color}">${SUITS.A.symbol}</i> Curl weight for this workout (${unitName()})</span>
-        <input type="number" inputmode="decimal" step="any" min="0.5" max="999" name="lb" value="${last}" required>
-        <small class="muted">Used for every Arms card in this workout.</small></label>
-      <button class="btn primary big" type="submit">Set-up Workout</button>
-    </form>`;
-  document.getElementById('cf').onsubmit = e => {
-    e.preventDefault();
-    db.classicLb = Math.max(1, readWt(new FormData(e.target).get('lb')));
-    startSetup('classic');
-  };
+  if (!db.classicLb) db.classicLb = (currentBaseline() || {}).lb || 20;
+  startSetup('classic');
 }
-
 function home() {
-  const b = currentBaseline();
-  const due = b && daysSince(b.date) >= 7;
-  $app.innerHTML = `
-    <header class="top"><button class="back" data-go="flip">‹ Flip</button><h1>The Deck</h1><p class="muted">${MODES.deck.blurb}</p></header>
-    ${!b ? `<section class="panel"><h2>Start with your baseline test</h2>
-        <p>Do one max set with good form of each benchmark move. Every card's reps come from these numbers.</p>
-        <button class="btn primary" data-go="baseline">Take baseline test</button></section>`
-      : `<section class="panel">
-        ${due ? `<p class="banner">It's been ${daysSince(b.date)} days. Time for your weekly baseline test.</p>` : ''}
-        <h2>Your baseline <span class="muted small">from ${fmtDate(b.date)}</span></h2>
-        <ul class="baselines">
-          ${BASELINE_FIELDS.filter(f => f.key !== 'lb').map(f => `<li><span style="color:${SUITS[f.suit].color}">${SUITS[f.suit].symbol}</span> ${f.label}<b>${b[f.key]}${f.key === 'curl' ? ` @ ${showWt(b.lb)} ${unitName()}` : ''}</b></li>`).join('')}
-        </ul>
-        <button class="btn primary big" id="deck-setup">Set-up Workout</button>
-        <button class="btn ghost" data-go="baseline">${due ? 'Take this week\'s baseline test' : 'Retest baseline'}</button>
-      </section>`}
-  `;
-  const ds = document.getElementById('deck-setup');
-  if (ds) ds.onclick = () => startSetup('deck');
+  if (!currentBaseline()) { render.baseFrom = 'flip'; render.view = 'baseline'; return baseline(); }
+  startSetup('deck');
 }
 
+// Where the baseline test's Back goes: back where it was opened from (Shuffled, MyDeck, the menu or the mode list).
+const baseBack = () => { const f = render.baseFrom; return f === 'setup' ? (currentBaseline() ? 'home' : 'flip') : ['mydeck', 'menu'].includes(f) ? f : 'flip'; };
 function baseline() {
   const b = currentBaseline() || {};
   $app.innerHTML = `
-    <header class="top"><button class="back" data-go="home">‹ Back</button><h1>Baseline test</h1>
+    <header class="top"><button class="back" data-go="${baseBack()}">‹ Back</button><h1>Baseline test</h1>
       <p class="muted">One max set of each move, in good form. Stop at the first rep where form breaks. The last clean rep is your number.</p></header>
     <form class="panel" id="bf">
       ${BASELINE_FIELDS.map(f => `<label class="field"><span><i style="color:${SUITS[f.suit].color}">${SUITS[f.suit].symbol}</i> ${f.key === 'lb' ? `Curl weight (${unitName()})` : f.label}</span>
@@ -1166,7 +1141,7 @@ function baseline() {
     const nb = { date: new Date().toISOString() };
     for (const f of BASELINE_FIELDS) nb[f.key] = f.key === 'lb' ? Math.max(1, readWt(fd.get('lb'))) : Math.max(1, Math.round(+fd.get(f.key)));
     db.baselines.push(nb); save();
-    toast(['Baseline saved']); go('home');
+    toast(['Baseline saved']); go(['mydeck', 'menu'].includes(render.baseFrom) ? render.baseFrom : 'home');
   };
 }
 
@@ -1208,6 +1183,7 @@ function setup() {
     <header class="top shead"><div><small>${MODES[mode].name}</small><h1>Shuffled</h1><p>Cut the deck. Begin.</p></div>
       <div class="scol"><div class="sfan" aria-hidden="true"><span style="color:${SUITS.U.color}">${SUITS.U.symbol}</span><span style="color:${SUITS.A.color}">${SUITS.A.symbol}</span><span style="color:${SUITS.G.color}">${SUITS.G.symbol}</span></div>
       <button class="rulesbtn" id="rules">${RULES_ICON}Rules</button></div></header>
+    ${mode === 'deck' && pref().reminder && retestDue() ? `<button class="duebar" data-go="baseline"><span>Your baseline is ${daysSince(currentBaseline().date)} days old.</span><b>Retest ›</b></button>` : ''}
     <section class="panel hlwrap"><div class="hlcard"><img src="${CARD_BACKS[mode]}" alt="Card back"><p class="muted small">${deckCount(ws)} cards ready</p></div>
       <div class="hlside"><div class="wslbl">Your ${mode === 'classic' ? 'Classic' : 'Deck'} stats</div><div class="hlgrid">
         <div><small>Best score</small><b>${n0(st.best)}</b></div><div><small>Best combo</small><b>${st.combo}</b></div>
@@ -1215,7 +1191,9 @@ function setup() {
     <section class="panel"><div class="wslbl">Quick settings</div>
       <div class="qs">${chip('normal', 'Normal', !from && !custom)}${wsSets().map(x => chip(x.id, x.name, from && from.id === x.id && !custom)).join('')}${custom ? '<button class="on cus" data-qs="custom">Custom</button>' : ''}</div>
       ${open ? '' : `<p class="muted small qsum">${esc(wsSummary(ws))}</p>`}
-      ${wsSets().length && !open ? '<p class="muted small qhint">Press and hold a saved setup to rename or delete it.</p>' : ''}</section>
+      ${wsSets().length && !open ? '<p class="muted small qhint">Press and hold a saved setup to rename or delete it.</p>' : ''}
+      <div class="wtrow"><span><i style="color:${SUITS.A.color}">${SUITS.A.symbol}</i> Curl weight</span>
+        <div class="wstep sm"><button data-wstep="-1" aria-label="Lighter">−</button><b>${showWt(lbNow || 0)} ${unitName()}</b><button data-wstep="1" aria-label="Heavier">+</button></div></div></section>
     ${open ? settingsPanel : `<button class="panel adjust" id="ws-open"><span><b>Adjust settings</b><small>Rest timer, suits, deck size, weight and more</small></span><i>›</i></button>`}
     <button class="btn primary big" id="begin">Begin</button>
     <button class="btn ghost" id="cancel">Cancel</button>
@@ -1224,11 +1202,11 @@ function setup() {
     db.game = newGame(mode, db.classicLb, render.ws, render.wsFrom); db.game.flipped = true; save();
     Sfx.play('shuffle'); play.delay = 0.7; go('play');
   };
-  document.getElementById('cancel').onclick = () => go(mode === 'classic' ? 'classic' : 'home');
+  document.getElementById('cancel').onclick = () => { if (dealing) return; motionOn() ? setupToFlip(mode) : go('flip'); };
   const o = document.getElementById('ws-open'); if (o) o.onclick = () => { render.wsOpen = true; refreshSetup(); };
   document.getElementById('rules').onclick = () => showRules(mode);
   wireQsHold();
-  if (!db.rulesSeen && !document.querySelector('.coach')) setTimeout(rulesCoach, motionOn() ? 650 : 50);
+  if (!db.rulesSeen && !document.querySelector('.coach')) setTimeout(rulesCoach, motionOn() ? 1300 : 50);
 }
 const RULES_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M19 19v2H6"/></svg>';
 // The Rules sheet: the mode's fixed rules summary, one suit symbol per line.
@@ -1289,7 +1267,8 @@ function setupClick(e) {
     const def = render.mode === 'classic' ? db.classicLb : (currentBaseline() || {}).lb;
     const step = unitName() === 'kg' ? 1 : 2.5, cur = +showWt(render.ws.lb || def || 0);
     const lb = Math.max(1, readWt(Math.max(step, cur + step * +w.dataset.wstep)));
-    render.ws.lb = Math.abs(lb - def) < 0.3 ? null : lb;
+    if (render.mode === 'classic') { db.classicLb = lb; render.ws.lb = null; save(); }   // The Classic remembers its weight
+    else render.ws.lb = Math.abs(lb - def) < 0.3 ? null : lb;
     refreshSetup(); return true;
   }
   return false;
@@ -1774,6 +1753,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-go]');
   if (!t || dealing) return;
   if (t.dataset.go === 'hand') { render.handDate = t.dataset.date; render.confirmDelHand = false; }
+  if (t.dataset.go === 'baseline' && render.view !== 'baseline') render.baseFrom = render.view;
   const motion = motionOn();
   if (motion && t.classList.contains('flipcard')) dealToFlip(t);
   else if (motion && render.view === 'flip' && t.dataset.go === 'menu') dropToMenu();
@@ -1783,8 +1763,7 @@ document.addEventListener('click', e => {
   else if (motion && render.view === 'settings' && t.dataset.go === 'menu') gearClose();
   else if (motion && render.view === 'mydeck' && t.dataset.go === 'hand') handOpen(t);
   else if (motion && render.view === 'hand' && t.dataset.go === 'mydeck') handClose();
-  else if (motion && render.view === 'flip' && t.classList.contains('mode') && ['home', 'classic'].includes(t.dataset.go)) rowOpen(t);
-  else if (motion && ['home', 'classic'].includes(render.view) && t.dataset.go === 'flip') rowClose();
+  else if (motion && render.view === 'flip' && t.classList.contains('mode') && ['home', 'classic'].includes(t.dataset.go)) modeToSetup(t);
   else go(t.dataset.go);
 });
 
