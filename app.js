@@ -96,14 +96,15 @@ const cardImage = (id, mode) => (mode === 'classic' && id[0] !== 'W' ? `cards/cl
 
 // Returns {main, sub} text for a card, with reps doubled when asked.
 // pct = rep intensity for this workout (Adjust settings), 100 = normal.
-// lvl = Fatigue level (0 when Fatigue is off): The Deck +10% reps per level, The Classic +1 rep per level. Doubling comes last.
+// lvl = Fatigue level (0 when Fatigue is off). It compounds with the rep intensity setting: The Deck multiplies by
+// +10% per level, The Classic adds +1 to the card's base before intensity is applied. Doubling comes last.
 function cardLabel(id, b, doubled, mode, pct = 100, lvl = 0) {
   const c = cardInfo(id, mode);
   const x = doubled ? 2 : 1, k = pct / 100 * (mode === 'classic' ? 1 : 1 + lvl / 10);
   if (id === 'W2') return { main: 'NEXT CARD ×2', sub: 'Split into 2 sets if you need to' };
   if (mode === 'classic') {
-    if (id === 'W1') return { main: `${(R(10, pct) + lvl) * x} BURPEES`, sub: `Step-back burpees${doubled ? ' · Doubled' : ''}` };
-    const r = (R(c.n, pct) + lvl) * x;
+    if (id === 'W1') return { main: `${R(10 + lvl, pct) * x} BURPEES`, sub: `Step-back burpees${doubled ? ' · Doubled' : ''}` };
+    const r = R(c.n + lvl, pct) * x;
     return { main: c.suit === 'A' ? `${r} @ ${showWt(b.lb)} ${unitName().toUpperCase()}` : `${r} REP${r === 1 ? '' : 'S'}`, sub: `${c.name} · Card ${c.n}${doubled ? ' · Doubled' : ''}` };
   }
   if (id === 'W1') {
@@ -127,7 +128,7 @@ function shuffle(a) {
   return a;
 }
 
-function newGame(mode, lb, ws, wsFrom) {
+function newGame(mode, lb, ws, wsFrom, fatigue) {
   ws = wsNorm(ws);
   const base = mode === 'classic' ? { lb } : Object.assign({}, currentBaseline());
   if (ws.lb) base.lb = ws.lb;
@@ -150,7 +151,7 @@ function newGame(mode, lb, ws, wsFrom) {
     repeat: null,      // Double Down was the last card: repeat this card
     lastDone: null,
     log: [],           // {id, pts, note}
-    fz: ws.fatigue ? { n: 0, level: 0, top: 0, lost: 0, pts: 0 } : null,   // Fatigue: cards counted, level, best level, levels lost, points earned
+    fz: fatigue ? { n: 0, level: 0, top: 0, lost: 0, pts: 0 } : null,   // Fatigue: cards counted, level, best level, levels lost, points earned
   };
 }
 
@@ -280,7 +281,7 @@ function finishGame(g) {
 // Every workout starts on Normal. Changes only last for that workout, unless they're saved as a named setup
 // (db.workoutSets, shown as quick settings). suits is a string of suit letters; skips -1 = unlimited; lb null = usual weight.
 const SUIT_SHORT = { U: 'Upper', C: 'Core', L: 'Lower', A: 'Arms', G: 'Legs' };
-const WS_NORMAL = { rest: 0, chime: true, auto: false, lb: null, wild: true, suits: Object.keys(SUITS).join(''), size: 'full', pct: 100, skips: -1, fatigue: false };
+const WS_NORMAL = { rest: 0, chime: true, auto: false, lb: null, wild: true, suits: Object.keys(SUITS).join(''), size: 'full', pct: 100, skips: -1 };
 const WS_KEYS = Object.keys(WS_NORMAL);
 const wsNorm = ws => { const o = Object.assign({}, WS_NORMAL); WS_KEYS.forEach(k => { if (ws && ws[k] !== undefined) o[k] = ws[k]; }); return o; };
 const wsSame = (a, b) => { a = wsNorm(a); b = wsNorm(b); return WS_KEYS.every(k => a[k] === b[k]); };
@@ -305,7 +306,6 @@ function buildDeck(ws) {
 function wsTags(ws) {
   if (!ws) return [];
   ws = wsNorm(ws); const t = [];
-  if (ws.fatigue) t.push('Fatigue');
   if (ws.size !== 'full') t.push(ws.size === 'half' ? 'Half deck' : 'Quick deck');
   const out = Object.keys(SUITS).filter(x => !ws.suits.includes(x));
   if (out.length) t.push(ws.suits.length <= 2 ? ws.suits.split('').map(x => SUIT_SHORT[x]).join(' + ') + ' only' : out.map(x => 'No ' + SUIT_SHORT[x]).join(' · '));
@@ -315,7 +315,9 @@ function wsTags(ws) {
   if (ws.lb) t.push(`${showWt(ws.lb)} ${unitName()} weights`);
   return t;
 }
-const tagLine = h => { const t = wsTags(h.ws); return t.length ? `<br><small class="wtag">${esc(t.join(' · '))}</small>` : ''; };
+// A hand's tags: Fatigue (a modifier, kept apart from the per-workout settings) plus the settings' own tags.
+const handTags = h => (h && h.fz ? ['Fatigue'] : []).concat(wsTags(h && h.ws));
+const tagLine = h => { const t = handTags(h); return t.length ? `<br><small class="wtag">${esc(t.join(' · '))}</small>` : ''; };
 function wsSummary(ws) {
   ws = wsNorm(ws);
   const parts = [{ full: 'Full deck', half: 'Half deck', quick: 'Quick deck' }[ws.size] + ` (${deckCount(ws)} cards)`];
@@ -323,7 +325,6 @@ function wsSummary(ws) {
   parts.push(ws.wild ? 'wildcards in' : 'no wildcards', ws.rest ? `rest ${ws.rest}s` : 'no rest timer', `${ws.pct}% reps`,
     ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : `${ws.skips} skips`);
   if (ws.lb) parts.push(`${showWt(ws.lb)} ${unitName()}`);
-  if (ws.fatigue) parts.push('fatigue on');
   return parts.join(' · ');
 }
 // After a workout: ask to save new settings, or to update the saved setup they came from. null = don't ask.
@@ -696,7 +697,7 @@ function historyCsv() {
   db.history.slice().reverse().forEach(h => {
     const d = new Date(h.date), clean = h.log ? isClean(h) : h.clean, run = h.log ? bestRunOf(h) : h.run;
     rows.push([d.toLocaleDateString('en-CA'), d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), modeName(h),
-      h.points, h.cards, h.total || 52, h.skips || 0, clean ? 'Yes' : 'No', run || 0, wsTags(h.ws).join(' · ') || 'Normal']);
+      h.points, h.cards, h.total || 52, h.skips || 0, clean ? 'Yes' : 'No', run || 0, handTags(h).join(' · ') || 'Normal']);
   });
   return rows.map(r => r.map(q).join(',')).join('\r\n');
 }
@@ -1177,7 +1178,7 @@ function baseline() {
 // The Shuffled screen: this mode's highlights, quick settings (Normal + saved setups), optional Adjust settings, Begin.
 // The deck is dealt when Begin is tapped, so changing settings here costs nothing.
 function startSetup(mode) {
-  render.mode = mode; render.ws = wsNorm(); render.wsFrom = null; render.wsOpen = false; render.wsSec = 'rest';
+  render.mode = mode; render.ws = wsNorm(); render.fz = false; render.wsFrom = null; render.wsOpen = false; render.wsSec = 'rest';
   go('setup');
 }
 function setup() {
@@ -1223,13 +1224,13 @@ function setup() {
       ${wsSets().length && !open ? '<p class="muted small qhint">Press and hold a saved setup to rename or delete it.</p>' : ''}
       <div class="wtrow"><span><i style="color:${SUITS.A.color}">${SUITS.A.symbol}</i> Curl weight</span>
         <div class="wstep sm"><button data-wstep="-1" aria-label="Lighter">−</button><b>${showWt(lbNow || 0)} ${unitName()}</b><button data-wstep="1" aria-label="Heavier">+</button></div></div></section>
-    <section class="panel fzset"><label class="switch"><span><b>Fatigue <em>+PTS</em></b><small>Every 5 cards: ${mode === 'classic' ? '+1 rep' : 'reps +10%'} and +1 point per card</small></span><input type="checkbox" data-ws="fatigue"${ws.fatigue ? ' checked' : ''}><i></i></label></section>
+    <section class="panel fzset"><label class="switch"><span><b>Fatigue <em>+PTS</em></b><small>Every 5 cards: ${mode === 'classic' ? '+1 rep' : 'reps +10%'} and +1 point per card. Stacks with your other settings.</small></span><input type="checkbox" data-fz="1"${render.fz ? ' checked' : ''}><i></i></label></section>
     ${open ? settingsPanel : `<button class="panel adjust" id="ws-open"><span><b>Adjust settings</b><small>Rest timer, suits, deck size, weight and more</small></span><i>›</i></button>`}
     <button class="btn primary big" id="begin">Begin</button>
     <button class="btn ghost" id="cancel">Cancel</button>
     <div id="modal"></div>`;
   document.getElementById('begin').onclick = () => {
-    db.game = newGame(mode, db.classicLb, render.ws, render.wsFrom); db.game.flipped = true; save();
+    db.game = newGame(mode, db.classicLb, render.ws, render.wsFrom, render.fz); db.game.flipped = true; save();
     Sfx.play('shuffle'); play.delay = 0.7; go('play');
   };
   document.getElementById('cancel').onclick = () => { if (dealing) return; motionOn() ? setupToFlip(mode) : go('flip'); };
@@ -1304,6 +1305,8 @@ function setupClick(e) {
   return false;
 }
 document.addEventListener('change', e => {
+  // Fatigue is a modifier on top of the settings: it isn't part of quick settings and resets to off each workout.
+  const f = e.target.closest('input[data-fz]'); if (f && render.view === 'setup') { render.fz = f.checked; refreshSetup(); return; }
   const i = e.target.closest('input[data-ws]'); if (!i || render.view !== 'setup') return;
   render.ws[i.dataset.ws] = i.checked; refreshSetup();
 });
@@ -1358,7 +1361,8 @@ function play() {
   // Fatigue: the card's line under the reps shows what the level added and what the card is worth.
   if (g.fz && L && id !== 'W2') {
     const worth = P(g, (c.value + L) * (dbl ? 2 : 1));
-    const add = g.mode === 'classic' ? `${(id === 'W1' ? R(10, ws.pct) : R(c.n, ws.pct))} + ${L} fatigue` : `+${L * 10}% fatigue`;
+    const base = id === 'W1' ? 10 : c.n, inten = ws.pct !== 100 ? ` × ${ws.pct}%` : '';
+    const add = g.mode === 'classic' ? (inten ? `(${base} + ${L} fatigue)${inten}` : `${base} + ${L} fatigue`) : `+${L * 10}% fatigue${inten}`;
     lab.sub = `${add}${dbl ? ' · doubled' : ''} · worth ${worth} pts`;
   }
   const left = g.deck.length - 1;
@@ -1644,7 +1648,7 @@ function results() {
   if (!r) return go('menu');
   const bonus = r.log.filter(l => l.bonus && l.pts !== 0);
   $app.innerHTML = `
-    <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1><p class="muted">${modeName(r)}${wsTags(r.ws).length ? ` · ${esc(wsTags(r.ws).join(' · '))}` : ''}</p></header>
+    <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1><p class="muted">${modeName(r)}${handTags(r).length ? ` · ${esc(handTags(r).join(' · '))}` : ''}</p></header>
     <section class="panel center">
       <div class="bigscore"><b>${r.points}</b><span>points</span></div>
       <div class="bigscore small"><b>${r.cards} / ${r.total || 52}</b><span>cards completed</span></div>
@@ -1707,7 +1711,7 @@ function hand() {
     + extras.map(a => `<div class="row hp-row">${addLine(a)}</div>`).join('');
   $app.innerHTML = `
     <header class="top">${backTo('mydeck', 'MyDeck')}<div class="orn"><i></i><b>✦</b><h1>${MON[d.getMonth()]} ${d.getDate()}</h1><b>✦</b><i></i></div>
-      <p class="hp-sub">${modeName(h)}${wsTags(h.ws).length ? ` · ${esc(wsTags(h.ws).join(' · '))}` : ''} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p></header>
+      <p class="hp-sub">${modeName(h)}${handTags(h).length ? ` · ${esc(handTags(h).join(' · '))}` : ''} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p></header>
     ${n ? `<div class="hp-fan">${fan}</div>` : ''}
     <div class="hp-tiles"><div><b>${n0(h.points)}</b><small>Points</small></div><div><b>${h.cards}</b><small>Cards</small></div><div><b>${h.skips || 0}</b><small>Skips</small></div><div><b>${bestRunOf(h)}</b><small>Best combo</small></div></div>
     <section class="panel"><h2>Play by play</h2>${rows || '<p class="muted small">Card-by-card detail is only kept for your 50 most recent workouts.</p>'}</section>
