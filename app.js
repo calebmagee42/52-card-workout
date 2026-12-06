@@ -471,12 +471,12 @@ function peakView(g) {
   $app.innerHTML = `
     ${g.btc ? scorebar(g, g.deck.length) : ''}
     <section class="pkgate"><small>Peak ${i} climbed</small><h1>Peak ${i + 1} of ${N}</h1>
-      <p>${pk.suit ? SUIT_SHORT[pk.suit] : 'Mixed'} · size ${P_.size} · ${pk.n} cards</p>
+      <p>${pk.suit ? SUIT_SHORT[pk.suit] : 'Mixed'} · Size ${P_.size} · ${pk.n} Cards</p>
       <div class="pgtile">${pk.suit ? `<b style="color:${SUITS[pk.suit].color}">${SUITS[pk.suit].symbol}</b>` : STAR_SVG(84)}</div>
       <div class="pgchips">${P_.peaks.map((q, j) => `<span class="${j < i ? 'done' : j === i ? 'next' : ''}">${nm(q)}${j < i ? ' ✓' : ''}</span>`).join('')}</div>
       ${resting ? '<div class="pgrest"><small>Rest</small><b id="pg-n"></b></div>' : ''}
-      <p class="pgpts">${n0(g.points)} pts · ${g.done.length} of ${g.total} cards</p></section>
-    <div class="actions"><button class="btn primary big" id="pg-go">Start peak ${i + 1}</button><button class="btn ghost" id="end">End workout</button></div>
+      <p class="pgpts">${n0(g.points)} pts · ${g.done.length} of ${g.total} Cards</p></section>
+    <div class="actions"><button class="btn primary big" id="pg-go">Start Peak ${i + 1}</button><button class="btn ghost" id="end">End Workout</button></div>
     <div id="modal"></div>`;
   const start = () => { Rest.stop(); P_.gate = null; g.restUntil = 0; save(); render(); };
   if (resting) {
@@ -492,8 +492,8 @@ function peakView(g) {
   document.getElementById('pg-go').onclick = () => { if (!dealing) start(); };
   document.getElementById('end').onclick = () => {
     document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
-      <h2>End workout?</h2><p>Your last card already counted.</p>
-      <button class="btn primary" id="yes">End workout</button>
+      <h2>End Workout?</h2><p>Your last card already counted.</p>
+      <button class="btn primary" id="yes">End Workout</button>
       <button class="btn ghost" id="keep">Keep going</button></div></div>`;
     document.getElementById('yes').onclick = () => { Rest.stop(); finishGame(g); go('results'); };
     document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };
@@ -899,7 +899,7 @@ const setPage = {
 };
 const RULES_HTML = `
   <section class="panel rules"><h2>The idea</h2>
-    <p>Shuffle the deck, flip a card, do what it says, and move on. The goal is the whole deck in one workout. Stop whenever you like with End workout. Your result is your points and how many of the 52 cards you completed.</p></section>
+    <p>Shuffle the deck, flip a card, do what it says, and move on. The goal is the whole deck in one workout. Stop whenever you like with End Workout. Your result is your points and how many of the 52 cards you completed.</p></section>
   <section class="panel rules"><h2>The deck</h2>
     <p>Five suits of 10 cards, plus 2 wildcards.</p>
     <ul><li><b style="color:#B5432F">▲</b> Upper Body</li><li><b style="color:#C99A1E">●</b> Core</li><li><b style="color:#2E8B57">◆</b> Lower Body</li><li><b style="color:#2F6DB5">✚</b> Arms</li><li><b style="color:#6B4A8A">■</b> Legs</li></ul>
@@ -1030,7 +1030,7 @@ async function gatherToMenu() {
   const ease = 'cubic-bezier(.2,.8,.2,1)';
   const anim = (el, k, o) => el.animate(k, Object.assign({ easing: ease, fill: 'both' }, o)).finished;
   const P = (base, rect) => `translate(${rect.left - base.left}px,${rect.top - base.top}px) scale(${rect.width / base.width},${rect.height / base.height})`;
-  const minis = [...intro.querySelectorAll('.intro-fan .mini')], words = [...intro.querySelectorAll('.intro-title,.intro-tag')];
+  const minis = [...intro.querySelectorAll('.intro-fan .mini')], words = [...intro.querySelectorAll('.intro-title,.intro-tag,.intro-liv')];
   const sheet = intro.querySelector('.intro-sheet');
   const fl = []; let deco;
   try {
@@ -1498,8 +1498,8 @@ function setup() {
   const qsum = pyr ? [pyrName(pyr), ws.wild ? 'burpees on' : 'no burpees', ws.rest ? `rest ${ws.rest}s between ${ws.restAt}` : 'no rest timer'].concat(ws.pct !== 100 ? [`${ws.pct}% reps`] : [],
     [ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : `${ws.skips} skips`], ws.lb ? [`${showWt(ws.lb)} ${unitName()}`] : []).join(' · ') : wsSummary(ws);
   $app.innerHTML = `
-    <header class="top shead"><div><small>${MODES[mode].name}</small><h1>Shuffled</h1><p>${pyr ? 'Climb to the peak.<br>Come back down.' : 'Cut the deck. Begin.'}</p></div>
-      <div class="scol"><div class="sfan" aria-hidden="true"><span style="color:${SUITS.U.color}">${SUITS.U.symbol}</span><span style="color:${SUITS.A.color}">${SUITS.A.symbol}</span><span style="color:${SUITS.G.color}">${SUITS.G.symbol}</span></div>
+    <header class="top shead"><div><small>${MODES[mode].name}</small><h1>Shuffled</h1><p>${pyr ? 'Climb to the peak.' : 'Cut the deck. Begin.'}</p></div>
+      <div class="scol"><div class="sfan" id="sfan" aria-hidden="true"><span style="color:${SUITS.U.color}">${SUITS.U.symbol}</span><span style="color:${SUITS.A.color}">${SUITS.A.symbol}</span><span style="color:${SUITS.G.color}">${SUITS.G.symbol}</span></div>
       <button class="rulesbtn" id="rules">${RULES_ICON}Rules</button></div></header>
     ${mode === 'deck' && pref().reminder && retestDue() ? `<button class="duebar" data-go="baseline"><span>Your baseline is ${daysSince(currentBaseline().date)} days old.</span><b>Retest ›</b></button>` : ''}
     <section class="panel hlwrap"><div class="hlcard"><img src="${backOf(mode, { fz: render.fz, btc: render.btc, ws, pyr })}" alt="Card back"><p class="muted small">${nCards} cards ready</p></div>
@@ -1532,10 +1532,52 @@ function setup() {
   document.getElementById('mods-acc').onclick = () => { render.modOpen = !render.modOpen; refreshSetup(); };
   const pd = document.getElementById('pyr-deck');
   if (pd) pd.onclick = () => { render.wsOpen = true; render.wsSec = 'challenge'; setup(); const el = $app.querySelector('.wspanel'); if (el) el.scrollIntoView({ block: 'start', behavior: motionOn() ? 'smooth' : 'auto' }); };
+  document.getElementById('sfan').onclick = () => cardTrick(mode);
   const gm = document.getElementById('go-mods');
   if (gm) gm.onclick = () => { render.modOpen = true; setup(); const el = $app.querySelector('.mods'); if (el) el.scrollIntoView({ block: 'start', behavior: motionOn() ? 'smooth' : 'auto' }); };
   wireQsHold();
   if (!db.rulesSeen && !document.querySelector('.coach')) setTimeout(rulesCoach, motionOn() ? 1300 : 50);
+}
+// Tap the little fanned cards on the Shuffled screen for a card trick: a shuffle, a fan and snap, or a flip to this
+// mode's card back. Picked at random, never the same one twice in a row.
+const FAN_AT = [[-18, -16], [0, 0], [18, 16]];
+const sfanT = (i, dx = 0, dy = 0, dr = 0, extra = '') => `translateX(${FAN_AT[i][0] + dx}px) translateY(${dy}px) rotate(${FAN_AT[i][1] + dr}deg)${extra}`;
+async function cardTrick(mode) {
+  const fan = document.getElementById('sfan');
+  if (!fan || cardTrick.busy || !motionOn()) return;
+  cardTrick.busy = true;
+  const cs = [...fan.children], pick = [0, 1, 2].filter(k => k !== cardTrick.last), t = pick[Math.floor(Math.random() * pick.length)];
+  cardTrick.last = t;
+  const run = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.3,.7,.3,1)' }, o)).finished;
+  try {
+    if (t === 0) {   // shuffle: the outside cards swap through the middle while the middle one pops up, twice
+      Sfx.play('shuffle');
+      await Promise.all([
+        run(cs[0], [{ transform: sfanT(0) }, { transform: sfanT(0, 36, -6, 32), offset: .25 }, { transform: sfanT(0) , offset: .5 }, { transform: sfanT(0, 36, -6, 32), offset: .75 }, { transform: sfanT(0) }], { duration: 760 }),
+        run(cs[2], [{ transform: sfanT(2) }, { transform: sfanT(2, -36, -6, -32), offset: .25 }, { transform: sfanT(2), offset: .5 }, { transform: sfanT(2, -36, -6, -32), offset: .75 }, { transform: sfanT(2) }], { duration: 760 }),
+        run(cs[1], [{ transform: sfanT(1) }, { transform: sfanT(1, 0, -16), offset: .25 }, { transform: sfanT(1), offset: .5 }, { transform: sfanT(1, 0, -16), offset: .75 }, { transform: sfanT(1) }], { duration: 760 })]);
+    } else if (t === 1) {   // fan and snap: spread wide, wobble, snap shut
+      Sfx.play('flip');
+      await Promise.all(cs.map((c, i) => run(c, [{ transform: sfanT(i) }, { transform: sfanT(i, (i - 1) * 22, i === 1 ? -10 : 0, (i - 1) * 22), offset: .35 },
+        { transform: sfanT(i, (i - 1) * 18, i === 1 ? -8 : 0, (i - 1) * 16 + 6), offset: .5 }, { transform: sfanT(i, (i - 1) * 22, i === 1 ? -10 : 0, (i - 1) * 22 - 6), offset: .65 },
+        { transform: sfanT(i, -(i - 1) * 4, 0, -(i - 1) * 4), offset: .88 }, { transform: sfanT(i) }], { duration: 900 })));
+    } else {   // flip: each card turns over to show this mode's back, then turns back
+      const back = backOf(mode, { ws: render.ws, fz: render.fz, btc: render.btc, pyr: render.pyr });
+      await Promise.all(cs.map(async (c, i) => {
+        await new Promise(r => setTimeout(r, i * 110));
+        Sfx.play('flip');
+        await run(c, [{ transform: sfanT(i, 0, 0, 0, ' rotateY(0deg)') }, { transform: sfanT(i, 0, -6, 0, ' rotateY(90deg)') }], { duration: 160, easing: 'ease-in' });
+        c.classList.add('bk'); c.style.backgroundImage = `url("${back}")`;
+        await run(c, [{ transform: sfanT(i, 0, -6, 0, ' rotateY(-90deg)') }, { transform: sfanT(i, 0, 0, 0, ' rotateY(0deg)') }], { duration: 160, easing: 'ease-out' });
+        await new Promise(r => setTimeout(r, 650 - i * 110));
+        await run(c, [{ transform: sfanT(i, 0, 0, 0, ' rotateY(0deg)') }, { transform: sfanT(i, 0, -6, 0, ' rotateY(90deg)') }], { duration: 160, easing: 'ease-in' });
+        c.classList.remove('bk'); c.style.backgroundImage = '';
+        await run(c, [{ transform: sfanT(i, 0, -6, 0, ' rotateY(-90deg)') }, { transform: sfanT(i, 0, 0, 0, ' rotateY(0deg)') }], { duration: 160, easing: 'ease-out' });
+      }));
+    }
+  } catch (e) {}
+  cs.forEach(c => { c.classList.remove('bk'); c.style.backgroundImage = ''; });
+  cardTrick.busy = false;
 }
 const RULES_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M19 19v2H6"/></svg>';
 // The Rules sheet: the mode's fixed rules summary, one suit symbol per line.
@@ -1694,7 +1736,7 @@ function play() {
       <button class="btn primary big" id="done">${id === 'W2' && !isRepeat ? 'Got it, flip next card' : 'Done, next card'}</button>
       <div class="two">
         <button class="btn ghost" id="skip"${skipsLeft ? '' : ' disabled'}>${!skipsLeft ? (ws.skips === 0 ? 'No skips' : 'No skips left') : skipsLeft < Infinity ? `Skip (${skipsLeft} left)` : 'Skip'}</button>
-        <button class="btn ghost" id="end">End workout</button>
+        <button class="btn ghost" id="end">End Workout</button>
       </div>
     </div>
     <div id="modal"></div>`;
@@ -1725,7 +1767,7 @@ function play() {
   document.getElementById('skip').onclick = () => { if (!skipsLeft || dealing) return; discard(true); const t = skipCurrent(g); save(); Sfx.play('skip'); play.delay = 0.25; toast(t.length ? t : [g.pyr ? 'Skipped. That card is gone' : 'Skipped. Card moved to the bottom']); render(); };
   document.getElementById('end').onclick = () => {
     document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
-      <h2>End workout?</h2><p>Did you finish the card that's showing (${esc(c.name)})?</p>
+      <h2>End Workout?</h2><p>Did you finish the card that's showing (${esc(c.name)})?</p>
       <button class="btn primary" id="yes">Yes, count it</button>
       <button class="btn" id="no">No, don't count it</button>
       <button class="btn ghost" id="keep">Keep playing</button></div></div>`;
@@ -1773,7 +1815,7 @@ function btcPause(g) {
 function pausedView(g) {
   document.querySelectorAll('.btc-ov').forEach(x => x.remove());
   document.body.insertAdjacentHTML('beforeend', `<div class="btc-ov pz-dim"><div class="k">PAUSED</div><b>${Timer.fmt(Math.ceil(g.btc.paused / 1000))}</b>
-    <p>The clock is stopped. Time bonus is off for this workout.</p><button class="btn primary big" id="pz-resume">Resume</button><button class="btn ghost" id="pz-end">End workout</button></div>`);
+    <p>The clock is stopped. Time bonus is off for this workout.</p><button class="btn primary big" id="pz-resume">Resume</button><button class="btn ghost" id="pz-end">End Workout</button></div>`);
   document.getElementById('pz-resume').onclick = () => { g.btc.end = Date.now() + g.btc.paused; g.btc.paused = null; save(); document.querySelectorAll('.btc-ov').forEach(x => x.remove()); Clock.start(g); };
   document.getElementById('pz-end').onclick = () => { document.querySelectorAll('.btc-ov').forEach(x => x.remove()); const e = document.getElementById('end'); if (e) e.click(); };
 }
@@ -1884,7 +1926,7 @@ function restView(g) {
       <p>Next card coming up</p></section></div></div>
     <div class="actions">
       <button class="btn primary big" id="rest-skip">Skip rest</button>
-      <div class="two"><button class="btn ghost" id="rest-add">+15 sec</button><button class="btn ghost" id="end">End workout</button></div>
+      <div class="two"><button class="btn ghost" id="rest-add">+15 sec</button><button class="btn ghost" id="end">End Workout</button></div>
     </div>
     <div id="modal"></div>`;
   const tick = () => {
@@ -1906,8 +1948,8 @@ function restView(g) {
   document.getElementById('rest-add').onclick = () => { g.restUntil += 15000; save(); tick(); };
   document.getElementById('end').onclick = () => {
     document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
-      <h2>End workout?</h2><p>Your last card already counted.</p>
-      <button class="btn primary" id="yes">End workout</button>
+      <h2>End Workout?</h2><p>Your last card already counted.</p>
+      <button class="btn primary" id="yes">End Workout</button>
       <button class="btn ghost" id="keep">Keep going</button></div></div>`;
     document.getElementById('yes').onclick = () => { Rest.stop(); finishGame(g); go('results'); };
     document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };
@@ -2021,10 +2063,12 @@ function results() {
   const r = db.lastResult;
   if (!r) return go('menu');
   const bonus = r.log.filter(l => l.bonus && l.pts !== 0);
-  const tags = (r.pyr ? [pyrName(r.pyr)] : []).concat(r.btc ? [`BtC ${r.btc.min}`] : [], otherTags(r));
+  // The gold line under the title: mode and settings. Fatigue and Beat the Clock are left to the nameplate below it.
+  const rtags = (r.pyr ? [pyrName(r.pyr)] : []).concat(otherTags(r));
   const bmath = l => l.id === 'BTC' && r.btc ? `<small class="bm">${Timer.fmt(r.btc.left)} left → ${esc(btcMath(r.btc, r.ws))}</small>` : '';
   $app.innerHTML = `
-    <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1><p class="muted">${modeName(r)}${tags.length ? ` · ${esc(tags.join(' · '))}` : ''}</p>${lookOf(r) ? `<div class="fzwrap left">${plateOf(r)}</div>` : ''}</header>
+    <header class="top rhead"><img class="rback" src="${backOf(r.mode || 'deck', r)}" alt=""><h1>Workout Complete</h1>
+      <small class="rk">${esc([modeName(r)].concat(rtags).join(' · '))}</small>${lookOf(r) ? `<div class="fzwrap">${plateOf(r)}</div>` : '<div class="rorn"><i></i><b>✦</b><i></i></div>'}</header>
     <section class="panel center">
       <div class="bigscore"><b>${r.points}</b><span>points</span></div>
       <div class="bigscore small"><b>${r.cards} / ${r.total || 52}</b><span>cards completed</span></div>

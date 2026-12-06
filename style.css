@@ -648,7 +648,7 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .pgchips span.next { border: 2.5px solid var(--gold); }
 .pgrest { margin-top: 22px; }
 .pgrest small { display: block; letter-spacing: 3px; text-transform: uppercase; font-size: 13px; color: var(--on-felt-muted); }
-.pgrest b { display: block; font: 700 56px/1.1 system-ui, sans-serif; }
+.pgrest b { display: block; font: 700 56px/1.1 Georgia, serif; }
 .pgpts { color: var(--on-felt-muted); margin: 14px 0 0; }
 .pyrow { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .pyrow:last-child { border-bottom: 0; }
@@ -667,3 +667,37 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .pyr .m.wide { gap: 1.5px; }
 .pyr .m.wide i { width: 5px; }
 .pyr .t b small { font: 600 12.5px system-ui, sans-serif; color: var(--muted); }
+
+/* Shuffled: the little fanned cards do a card trick when tapped */
+.sfan { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.sfan span.bk { background-size: cover; background-position: center; color: transparent !important; }
+
+/* Results header: centered, the card back you played above the title, mode in gold, nameplate under it */
+.rhead { text-align: center; }
+.rhead .rback { width: 64px; aspect-ratio: 600 / 840; border-radius: 6px; transform: rotate(-5deg); box-shadow: 0 8px 18px rgba(0,0,0,.4); margin: 4px 0 8px; }
+.rhead h1 { margin: 6px 0 4px; }
+.rhead .rk { display: block; font: 700 13px system-ui, sans-serif; letter-spacing: 4px; text-transform: uppercase; color: var(--gold); }
+.rhead .fzwrap { display: flex; justify-content: center; margin-top: 10px; }
+/* Nameplates: keep the big word and the small details on one centered line */
+.fzplate { line-height: 1; }
+.fzplate small { line-height: 1; display: inline-block; position: relative; top: 1.5px; }
+.row .fzplate small { top: 1px; }
+.rhead .rorn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 70%; margin: 12px auto 4px; }
+.rhead .rorn i { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--gold)); }
+.rhead .rorn i:last-child { background: linear-gradient(90deg, var(--gold), transparent); }
+.rhead .rorn b { color: var(--gold); font-size: 14px; }
+
+/* Splash: the Art Deco flourish under the tagline is drawn from the center outward once the splash shows */
+.intro-liv { display: block; margin: 16px auto 0; overflow: visible; }
+.intro-liv path[pathLength] { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.intro-liv .dfill, .intro-liv .ddot { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.intro.splash .intro-liv .d1 { animation: liv-draw .35s ease-out .9s forwards; }
+.intro.splash .intro-liv .dfill { animation: liv-pop .3s ease-out 1.15s forwards; }
+.intro.splash .intro-liv .d2 { animation: liv-draw .3s ease-out 1.25s forwards; }
+.intro.splash .intro-liv .d3 { animation: liv-draw .55s cubic-bezier(.3,.6,.4,1) 1.5s forwards; }
+.intro.splash .intro-liv .d4 { animation: liv-draw .2s ease-out 1.75s forwards; }
+.intro.splash .intro-liv .ddot { animation: liv-pop .25s ease-out 1.95s forwards; }
+@keyframes liv-draw { to { stroke-dashoffset: 0; } }
+@keyframes liv-pop { from { opacity: 0; transform: scale(.3); } to { opacity: 1; transform: none; } }
+.intro.instant .intro-liv path[pathLength], .intro.instant .intro-liv * { animation: none !important; stroke-dashoffset: 0; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .intro-liv path[pathLength], .intro-liv * { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; } }
