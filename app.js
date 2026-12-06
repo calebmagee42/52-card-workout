@@ -1455,7 +1455,7 @@ function setup() {
       + (pyr && ws.rest ? row('Rest between', seg('restAt', [['peaks', 'Peaks'], ['cards', 'Cards']]), 'cards includes between peaks') : '')
       + tog('chime', 'Chime when rest ends', ws.rest ? '' : 'Turn on a rest timer to use this')
       + tog('auto', 'Auto-start timed cards', 'Planks, wall sits and holds start when the card flips'))}
-    ${pyr ? `<div class="wsline">${tog('wild', 'Burpees', 'Full-body finisher at the top of a random peak (or the monster peak)')}</div>` : sec('deck', 'The Deck', `${deckCount(ws)} cards · ${ws.suits.length} of 5 suits · wildcards ${ws.wild ? 'in' : 'out'}`,
+    ${pyr ? `<div class="wsline">${tog('wild', 'Burpees', 'Full-body finisher at the top of a random peak (or the monster peak)')}</div>` : sec('deck', 'Cards in Play', `${deckCount(ws)} cards · ${ws.suits.length} of 5 suits · wildcards ${ws.wild ? 'in' : 'out'}`,
       row('Suits in play', `<div class="wchips">${Object.keys(SUITS).map(x => `<button class="${ws.suits.includes(x) ? '' : 'off'}" style="color:${SUITS[x].color}" data-wsuit="${x}">${SUITS[x].symbol}<small>${SUIT_SHORT[x]}</small></button>`).join('')}</div>`, `${ws.suits.length} of 5`)
       + row('Deck size', seg('size', [['full', `Full ${deckCount(ws, 'full')}`], ['half', `Half ${deckCount(ws, 'half')}`], ['quick', `Quick ${deckCount(ws, 'quick')}`]], 'seg3'))
       + tog('wild', 'Wildcards', 'Finisher and Double Down'))}
