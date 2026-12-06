@@ -471,12 +471,12 @@ function peakView(g) {
   $app.innerHTML = `
     ${g.btc ? scorebar(g, g.deck.length) : ''}
     <section class="pkgate"><small>Peak ${i} climbed</small><h1>Peak ${i + 1} of ${N}</h1>
-      <p>${pk.suit ? SUIT_SHORT[pk.suit] : 'Mixed'} · size ${P_.size} · ${pk.n} cards</p>
+      <p>${pk.suit ? SUIT_SHORT[pk.suit] : 'Mixed'} · Size ${P_.size} · ${pk.n} Cards</p>
       <div class="pgtile">${pk.suit ? `<b style="color:${SUITS[pk.suit].color}">${SUITS[pk.suit].symbol}</b>` : STAR_SVG(84)}</div>
       <div class="pgchips">${P_.peaks.map((q, j) => `<span class="${j < i ? 'done' : j === i ? 'next' : ''}">${nm(q)}${j < i ? ' ✓' : ''}</span>`).join('')}</div>
       ${resting ? '<div class="pgrest"><small>Rest</small><b id="pg-n"></b></div>' : ''}
-      <p class="pgpts">${n0(g.points)} pts · ${g.done.length} of ${g.total} cards</p></section>
-    <div class="actions"><button class="btn primary big" id="pg-go">Start peak ${i + 1}</button><button class="btn ghost" id="end">End workout</button></div>
+      <p class="pgpts">${n0(g.points)} pts · ${g.done.length} of ${g.total} Cards</p></section>
+    <div class="actions"><button class="btn primary big" id="pg-go">Start Peak ${i + 1}</button><button class="btn ghost" id="end">End Workout</button></div>
     <div id="modal"></div>`;
   const start = () => { Rest.stop(); P_.gate = null; g.restUntil = 0; save(); render(); };
   if (resting) {
@@ -492,8 +492,8 @@ function peakView(g) {
   document.getElementById('pg-go').onclick = () => { if (!dealing) start(); };
   document.getElementById('end').onclick = () => {
     document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
-      <h2>End workout?</h2><p>Your last card already counted.</p>
-      <button class="btn primary" id="yes">End workout</button>
+      <h2>End Workout?</h2><p>Your last card already counted.</p>
+      <button class="btn primary" id="yes">End Workout</button>
       <button class="btn ghost" id="keep">Keep going</button></div></div>`;
     document.getElementById('yes').onclick = () => { Rest.stop(); finishGame(g); go('results'); };
     document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };
@@ -899,7 +899,7 @@ const setPage = {
 };
 const RULES_HTML = `
   <section class="panel rules"><h2>The idea</h2>
-    <p>Shuffle the deck, flip a card, do what it says, and move on. The goal is the whole deck in one workout. Stop whenever you like with End workout. Your result is your points and how many of the 52 cards you completed.</p></section>
+    <p>Shuffle the deck, flip a card, do what it says, and move on. The goal is the whole deck in one workout. Stop whenever you like with End Workout. Your result is your points and how many of the 52 cards you completed.</p></section>
   <section class="panel rules"><h2>The deck</h2>
     <p>Five suits of 10 cards, plus 2 wildcards.</p>
     <ul><li><b style="color:#B5432F">▲</b> Upper Body</li><li><b style="color:#C99A1E">●</b> Core</li><li><b style="color:#2E8B57">◆</b> Lower Body</li><li><b style="color:#2F6DB5">✚</b> Arms</li><li><b style="color:#6B4A8A">■</b> Legs</li></ul>
@@ -1736,7 +1736,7 @@ function play() {
       <button class="btn primary big" id="done">${id === 'W2' && !isRepeat ? 'Got it, flip next card' : 'Done, next card'}</button>
       <div class="two">
         <button class="btn ghost" id="skip"${skipsLeft ? '' : ' disabled'}>${!skipsLeft ? (ws.skips === 0 ? 'No skips' : 'No skips left') : skipsLeft < Infinity ? `Skip (${skipsLeft} left)` : 'Skip'}</button>
-        <button class="btn ghost" id="end">End workout</button>
+        <button class="btn ghost" id="end">End Workout</button>
       </div>
     </div>
     <div id="modal"></div>`;
@@ -1767,7 +1767,7 @@ function play() {
   document.getElementById('skip').onclick = () => { if (!skipsLeft || dealing) return; discard(true); const t = skipCurrent(g); save(); Sfx.play('skip'); play.delay = 0.25; toast(t.length ? t : [g.pyr ? 'Skipped. That card is gone' : 'Skipped. Card moved to the bottom']); render(); };
   document.getElementById('end').onclick = () => {
     document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
-      <h2>End workout?</h2><p>Did you finish the card that's showing (${esc(c.name)})?</p>
+      <h2>End Workout?</h2><p>Did you finish the card that's showing (${esc(c.name)})?</p>
       <button class="btn primary" id="yes">Yes, count it</button>
       <button class="btn" id="no">No, don't count it</button>
       <button class="btn ghost" id="keep">Keep playing</button></div></div>`;
@@ -1815,7 +1815,7 @@ function btcPause(g) {
 function pausedView(g) {
   document.querySelectorAll('.btc-ov').forEach(x => x.remove());
   document.body.insertAdjacentHTML('beforeend', `<div class="btc-ov pz-dim"><div class="k">PAUSED</div><b>${Timer.fmt(Math.ceil(g.btc.paused / 1000))}</b>
-    <p>The clock is stopped. Time bonus is off for this workout.</p><button class="btn primary big" id="pz-resume">Resume</button><button class="btn ghost" id="pz-end">End workout</button></div>`);
+    <p>The clock is stopped. Time bonus is off for this workout.</p><button class="btn primary big" id="pz-resume">Resume</button><button class="btn ghost" id="pz-end">End Workout</button></div>`);
   document.getElementById('pz-resume').onclick = () => { g.btc.end = Date.now() + g.btc.paused; g.btc.paused = null; save(); document.querySelectorAll('.btc-ov').forEach(x => x.remove()); Clock.start(g); };
   document.getElementById('pz-end').onclick = () => { document.querySelectorAll('.btc-ov').forEach(x => x.remove()); const e = document.getElementById('end'); if (e) e.click(); };
 }
@@ -1926,7 +1926,7 @@ function restView(g) {
       <p>Next card coming up</p></section></div></div>
     <div class="actions">
       <button class="btn primary big" id="rest-skip">Skip rest</button>
-      <div class="two"><button class="btn ghost" id="rest-add">+15 sec</button><button class="btn ghost" id="end">End workout</button></div>
+      <div class="two"><button class="btn ghost" id="rest-add">+15 sec</button><button class="btn ghost" id="end">End Workout</button></div>
     </div>
     <div id="modal"></div>`;
   const tick = () => {
@@ -1948,8 +1948,8 @@ function restView(g) {
   document.getElementById('rest-add').onclick = () => { g.restUntil += 15000; save(); tick(); };
   document.getElementById('end').onclick = () => {
     document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
-      <h2>End workout?</h2><p>Your last card already counted.</p>
-      <button class="btn primary" id="yes">End workout</button>
+      <h2>End Workout?</h2><p>Your last card already counted.</p>
+      <button class="btn primary" id="yes">End Workout</button>
       <button class="btn ghost" id="keep">Keep going</button></div></div>`;
     document.getElementById('yes').onclick = () => { Rest.stop(); finishGame(g); go('results'); };
     document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };

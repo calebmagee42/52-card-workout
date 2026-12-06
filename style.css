@@ -648,7 +648,7 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .pgchips span.next { border: 2.5px solid var(--gold); }
 .pgrest { margin-top: 22px; }
 .pgrest small { display: block; letter-spacing: 3px; text-transform: uppercase; font-size: 13px; color: var(--on-felt-muted); }
-.pgrest b { display: block; font: 700 56px/1.1 system-ui, sans-serif; }
+.pgrest b { display: block; font: 700 56px/1.1 Georgia, serif; }
 .pgpts { color: var(--on-felt-muted); margin: 14px 0 0; }
 .pyrow { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .pyrow:last-child { border-bottom: 0; }
