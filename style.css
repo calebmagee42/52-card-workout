@@ -17,6 +17,7 @@ main { max-width: 480px; margin: 0 auto; }
 h1 { font: 700 34px/1.1 Georgia, "Times New Roman", serif; margin: 6px 0 4px; }
 h2 { font: 700 20px/1.2 Georgia, "Times New Roman", serif; margin: 0 0 10px; }
 .top { padding: 18px 0 8px; }
+.top > p { margin: 6px 0 0; }   /* subtitle under a screen title: same gap to the first panel on every screen */
 .suits { font-size: 22px; letter-spacing: 8px; }
 .muted { color: var(--muted); }
 .small { font-size: 14px; font-weight: 400; }
@@ -74,7 +75,7 @@ h2 { font: 700 20px/1.2 Georgia, "Times New Roman", serif; margin: 0 0 10px; }
 .email { width: 100%; font: inherit; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 h2.label { font: 700 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; text-transform: uppercase; letter-spacing: 2px; color: var(--muted); margin: 14px 2px 4px; }
 .mode { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; background: var(--panel); color: var(--ink);
-  border: 1px solid var(--line); border-radius: 18px; padding: 12px; margin: 10px 0; font: inherit; cursor: pointer; }
+  border: 1px solid var(--line); border-radius: 18px; padding: 12px; margin: 12px 0; font: inherit; cursor: pointer; }
 .mode img { width: 64px; aspect-ratio: 600 / 840; border-radius: 6px; flex: none; }
 .mode span { flex: 1; }
 .mode b { display: block; font: 700 22px/1.2 Georgia, serif; }
@@ -339,7 +340,7 @@ h2.label { font: 700 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Ro
 .tstart { display: flex; }
 
 /* ---------- Settings: same-size category rows and their pages ---------- */
-.cat { display: flex; align-items: center; gap: 14px; width: 100%; height: 76px; box-sizing: border-box; margin: 10px 0; padding: 0 14px; border: 0; text-align: left;
+.cat { display: flex; align-items: center; gap: 14px; width: 100%; height: 76px; box-sizing: border-box; margin: 12px 0; padding: 0 14px; border: 0; text-align: left;
   font: inherit; color: var(--ink); background: var(--panel); border-radius: 18px; box-shadow: 0 6px 18px rgba(0,0,0,.28); cursor: pointer; }
 .cat:active { transform: scale(.98); }
 .cat:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
@@ -448,7 +449,7 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .restbox .dial { position: relative; width: 220px; height: 220px; margin: 0 auto; }
 .restbox .dial b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 56px Georgia, serif; }
 .restbox p { color: var(--on-felt-muted); font-style: italic; }
-.accbody .switch { margin-top: 0; padding: 10px 0; border-top: 0; }
+.accbody .switch { margin-top: 0; padding: 10px 0; border-top: 1px solid var(--line); }
 .wsheet h2 { text-align: center; }
 .tile2.hand-del { width: 100%; margin: 4px 0 12px; cursor: pointer; }
 
@@ -701,3 +702,7 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 @keyframes liv-pop { from { opacity: 0; transform: scale(.3); } to { opacity: 1; transform: none; } }
 .intro.instant .intro-liv path[pathLength], .intro.instant .intro-liv * { animation: none !important; stroke-dashoffset: 0; opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .intro-liv path[pathLength], .intro-liv * { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; } }
+
+/* Results: Main Menu sits on the felt like Begin on Shuffled */
+.rfoot { margin: 12px 0 0; }
+.top + .banner { margin-top: 12px; }   /* guest note on MyDeck no longer touches the header */

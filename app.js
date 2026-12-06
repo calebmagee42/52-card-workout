@@ -1733,7 +1733,7 @@ function play() {
     </div>
     ${secs ? Timer.markup(secs, c) : ''}
     <div class="actions">
-      <button class="btn primary big" id="done">${id === 'W2' && !isRepeat ? 'Got it, flip next card' : 'Done, next card'}</button>
+      <button class="btn primary big" id="done">${id === 'W2' && !isRepeat ? 'Got It, Flip Next Card' : 'Done, Next Card'}</button>
       <div class="two">
         <button class="btn ghost" id="skip"${skipsLeft ? '' : ' disabled'}>${!skipsLeft ? (ws.skips === 0 ? 'No skips' : 'No skips left') : skipsLeft < Infinity ? `Skip (${skipsLeft} left)` : 'Skip'}</button>
         <button class="btn ghost" id="end">End Workout</button>
@@ -2078,7 +2078,7 @@ function results() {
     ${r.btc ? btcPanel(r) : ''}
     ${r.fz ? fzPanel(r.fz) : ''}
     ${bonus.length ? `<section class="panel"><h2>Bonuses and Penalties</h2>${bonus.map(l => `<div class="row"><span>${esc(l.note)}${bmath(l)}</span><b>${l.pts > 0 ? '+' : ''}${l.pts}</b></div>`).join('')}</section>` : ''}
-    <section class="panel"><button class="btn primary big" data-go="menu">Main Menu</button></section>
+    <div class="rfoot"><button class="btn primary big" data-go="menu">Main Menu</button></div>
     <div id="modal"></div>`;
   render.view = null;
   if (r.btc && r.btc.cleared && !r.btc.paused && !r.btc.seen) { r.btc.seen = true; save(); btcClearedPop(r); }
