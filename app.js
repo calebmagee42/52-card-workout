@@ -1498,8 +1498,8 @@ function setup() {
   const qsum = pyr ? [pyrName(pyr), ws.wild ? 'burpees on' : 'no burpees', ws.rest ? `rest ${ws.rest}s between ${ws.restAt}` : 'no rest timer'].concat(ws.pct !== 100 ? [`${ws.pct}% reps`] : [],
     [ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : `${ws.skips} skips`], ws.lb ? [`${showWt(ws.lb)} ${unitName()}`] : []).join(' · ') : wsSummary(ws);
   $app.innerHTML = `
-    <header class="top shead"><div><small>${MODES[mode].name}</small><h1>Shuffled</h1><p>${pyr ? 'Climb to the peak.<br>Come back down.' : 'Cut the deck. Begin.'}</p></div>
-      <div class="scol"><div class="sfan" aria-hidden="true"><span style="color:${SUITS.U.color}">${SUITS.U.symbol}</span><span style="color:${SUITS.A.color}">${SUITS.A.symbol}</span><span style="color:${SUITS.G.color}">${SUITS.G.symbol}</span></div>
+    <header class="top shead"><div><small>${MODES[mode].name}</small><h1>Shuffled</h1><p>${pyr ? 'Climb to the peak.' : 'Cut the deck. Begin.'}</p></div>
+      <div class="scol"><div class="sfan" id="sfan" aria-hidden="true"><span style="color:${SUITS.U.color}">${SUITS.U.symbol}</span><span style="color:${SUITS.A.color}">${SUITS.A.symbol}</span><span style="color:${SUITS.G.color}">${SUITS.G.symbol}</span></div>
       <button class="rulesbtn" id="rules">${RULES_ICON}Rules</button></div></header>
     ${mode === 'deck' && pref().reminder && retestDue() ? `<button class="duebar" data-go="baseline"><span>Your baseline is ${daysSince(currentBaseline().date)} days old.</span><b>Retest ›</b></button>` : ''}
     <section class="panel hlwrap"><div class="hlcard"><img src="${backOf(mode, { fz: render.fz, btc: render.btc, ws, pyr })}" alt="Card back"><p class="muted small">${nCards} cards ready</p></div>
@@ -1532,10 +1532,52 @@ function setup() {
   document.getElementById('mods-acc').onclick = () => { render.modOpen = !render.modOpen; refreshSetup(); };
   const pd = document.getElementById('pyr-deck');
   if (pd) pd.onclick = () => { render.wsOpen = true; render.wsSec = 'challenge'; setup(); const el = $app.querySelector('.wspanel'); if (el) el.scrollIntoView({ block: 'start', behavior: motionOn() ? 'smooth' : 'auto' }); };
+  document.getElementById('sfan').onclick = () => cardTrick(mode);
   const gm = document.getElementById('go-mods');
   if (gm) gm.onclick = () => { render.modOpen = true; setup(); const el = $app.querySelector('.mods'); if (el) el.scrollIntoView({ block: 'start', behavior: motionOn() ? 'smooth' : 'auto' }); };
   wireQsHold();
   if (!db.rulesSeen && !document.querySelector('.coach')) setTimeout(rulesCoach, motionOn() ? 1300 : 50);
+}
+// Tap the little fanned cards on the Shuffled screen for a card trick: a shuffle, a fan and snap, or a flip to this
+// mode's card back. Picked at random, never the same one twice in a row.
+const FAN_AT = [[-18, -16], [0, 0], [18, 16]];
+const sfanT = (i, dx = 0, dy = 0, dr = 0, extra = '') => `translateX(${FAN_AT[i][0] + dx}px) translateY(${dy}px) rotate(${FAN_AT[i][1] + dr}deg)${extra}`;
+async function cardTrick(mode) {
+  const fan = document.getElementById('sfan');
+  if (!fan || cardTrick.busy || !motionOn()) return;
+  cardTrick.busy = true;
+  const cs = [...fan.children], pick = [0, 1, 2].filter(k => k !== cardTrick.last), t = pick[Math.floor(Math.random() * pick.length)];
+  cardTrick.last = t;
+  const run = (el, k, o) => el.animate(k, Object.assign({ easing: 'cubic-bezier(.3,.7,.3,1)' }, o)).finished;
+  try {
+    if (t === 0) {   // shuffle: the outside cards swap through the middle while the middle one pops up, twice
+      Sfx.play('shuffle');
+      await Promise.all([
+        run(cs[0], [{ transform: sfanT(0) }, { transform: sfanT(0, 36, -6, 32), offset: .25 }, { transform: sfanT(0) , offset: .5 }, { transform: sfanT(0, 36, -6, 32), offset: .75 }, { transform: sfanT(0) }], { duration: 760 }),
+        run(cs[2], [{ transform: sfanT(2) }, { transform: sfanT(2, -36, -6, -32), offset: .25 }, { transform: sfanT(2), offset: .5 }, { transform: sfanT(2, -36, -6, -32), offset: .75 }, { transform: sfanT(2) }], { duration: 760 }),
+        run(cs[1], [{ transform: sfanT(1) }, { transform: sfanT(1, 0, -16), offset: .25 }, { transform: sfanT(1), offset: .5 }, { transform: sfanT(1, 0, -16), offset: .75 }, { transform: sfanT(1) }], { duration: 760 })]);
+    } else if (t === 1) {   // fan and snap: spread wide, wobble, snap shut
+      Sfx.play('flip');
+      await Promise.all(cs.map((c, i) => run(c, [{ transform: sfanT(i) }, { transform: sfanT(i, (i - 1) * 22, i === 1 ? -10 : 0, (i - 1) * 22), offset: .35 },
+        { transform: sfanT(i, (i - 1) * 18, i === 1 ? -8 : 0, (i - 1) * 16 + 6), offset: .5 }, { transform: sfanT(i, (i - 1) * 22, i === 1 ? -10 : 0, (i - 1) * 22 - 6), offset: .65 },
+        { transform: sfanT(i, -(i - 1) * 4, 0, -(i - 1) * 4), offset: .88 }, { transform: sfanT(i) }], { duration: 900 })));
+    } else {   // flip: each card turns over to show this mode's back, then turns back
+      const back = backOf(mode, { ws: render.ws, fz: render.fz, btc: render.btc, pyr: render.pyr });
+      await Promise.all(cs.map(async (c, i) => {
+        await new Promise(r => setTimeout(r, i * 110));
+        Sfx.play('flip');
+        await run(c, [{ transform: sfanT(i, 0, 0, 0, ' rotateY(0deg)') }, { transform: sfanT(i, 0, -6, 0, ' rotateY(90deg)') }], { duration: 160, easing: 'ease-in' });
+        c.classList.add('bk'); c.style.backgroundImage = `url("${back}")`;
+        await run(c, [{ transform: sfanT(i, 0, -6, 0, ' rotateY(-90deg)') }, { transform: sfanT(i, 0, 0, 0, ' rotateY(0deg)') }], { duration: 160, easing: 'ease-out' });
+        await new Promise(r => setTimeout(r, 650 - i * 110));
+        await run(c, [{ transform: sfanT(i, 0, 0, 0, ' rotateY(0deg)') }, { transform: sfanT(i, 0, -6, 0, ' rotateY(90deg)') }], { duration: 160, easing: 'ease-in' });
+        c.classList.remove('bk'); c.style.backgroundImage = '';
+        await run(c, [{ transform: sfanT(i, 0, -6, 0, ' rotateY(-90deg)') }, { transform: sfanT(i, 0, 0, 0, ' rotateY(0deg)') }], { duration: 160, easing: 'ease-out' });
+      }));
+    }
+  } catch (e) {}
+  cs.forEach(c => { c.classList.remove('bk'); c.style.backgroundImage = ''; });
+  cardTrick.busy = false;
 }
 const RULES_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M19 19v2H6"/></svg>';
 // The Rules sheet: the mode's fixed rules summary, one suit symbol per line.
