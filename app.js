@@ -1030,7 +1030,7 @@ async function gatherToMenu() {
   const ease = 'cubic-bezier(.2,.8,.2,1)';
   const anim = (el, k, o) => el.animate(k, Object.assign({ easing: ease, fill: 'both' }, o)).finished;
   const P = (base, rect) => `translate(${rect.left - base.left}px,${rect.top - base.top}px) scale(${rect.width / base.width},${rect.height / base.height})`;
-  const minis = [...intro.querySelectorAll('.intro-fan .mini')], words = [...intro.querySelectorAll('.intro-title,.intro-tag')];
+  const minis = [...intro.querySelectorAll('.intro-fan .mini')], words = [...intro.querySelectorAll('.intro-title,.intro-tag,.intro-liv')];
   const sheet = intro.querySelector('.intro-sheet');
   const fl = []; let deco;
   try {

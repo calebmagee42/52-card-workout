@@ -686,3 +686,18 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .rhead .rorn i { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--gold)); }
 .rhead .rorn i:last-child { background: linear-gradient(90deg, var(--gold), transparent); }
 .rhead .rorn b { color: var(--gold); font-size: 14px; }
+
+/* Splash: the Art Deco flourish under the tagline is drawn from the center outward once the splash shows */
+.intro-liv { display: block; margin: 16px auto 0; overflow: visible; }
+.intro-liv path[pathLength] { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.intro-liv .dfill, .intro-liv .ddot { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.intro.splash .intro-liv .d1 { animation: liv-draw .35s ease-out .9s forwards; }
+.intro.splash .intro-liv .dfill { animation: liv-pop .3s ease-out 1.15s forwards; }
+.intro.splash .intro-liv .d2 { animation: liv-draw .3s ease-out 1.25s forwards; }
+.intro.splash .intro-liv .d3 { animation: liv-draw .55s cubic-bezier(.3,.6,.4,1) 1.5s forwards; }
+.intro.splash .intro-liv .d4 { animation: liv-draw .2s ease-out 1.75s forwards; }
+.intro.splash .intro-liv .ddot { animation: liv-pop .25s ease-out 1.95s forwards; }
+@keyframes liv-draw { to { stroke-dashoffset: 0; } }
+@keyframes liv-pop { from { opacity: 0; transform: scale(.3); } to { opacity: 1; transform: none; } }
+.intro.instant .intro-liv path[pathLength], .intro.instant .intro-liv * { animation: none !important; stroke-dashoffset: 0; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .intro-liv path[pathLength], .intro-liv * { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; } }
