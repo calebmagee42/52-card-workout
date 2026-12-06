@@ -2063,10 +2063,12 @@ function results() {
   const r = db.lastResult;
   if (!r) return go('menu');
   const bonus = r.log.filter(l => l.bonus && l.pts !== 0);
-  const tags = (r.pyr ? [pyrName(r.pyr)] : []).concat(r.btc ? [`BtC ${r.btc.min}`] : [], otherTags(r));
+  // The gold line under the title: mode and settings. Fatigue and Beat the Clock are left to the nameplate below it.
+  const rtags = (r.pyr ? [pyrName(r.pyr)] : []).concat(otherTags(r));
   const bmath = l => l.id === 'BTC' && r.btc ? `<small class="bm">${Timer.fmt(r.btc.left)} left → ${esc(btcMath(r.btc, r.ws))}</small>` : '';
   $app.innerHTML = `
-    <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1><p class="muted">${modeName(r)}${tags.length ? ` · ${esc(tags.join(' · '))}` : ''}</p>${lookOf(r) ? `<div class="fzwrap left">${plateOf(r)}</div>` : ''}</header>
+    <header class="top rhead"><img class="rback" src="${backOf(r.mode || 'deck', r)}" alt=""><h1>Workout Complete</h1>
+      <small class="rk">${esc([modeName(r)].concat(rtags).join(' · '))}</small>${lookOf(r) ? `<div class="fzwrap">${plateOf(r)}</div>` : ''}</header>
     <section class="panel center">
       <div class="bigscore"><b>${r.points}</b><span>points</span></div>
       <div class="bigscore small"><b>${r.cards} / ${r.total || 52}</b><span>cards completed</span></div>

@@ -671,3 +671,14 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 /* Shuffled: the little fanned cards do a card trick when tapped */
 .sfan { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .sfan span.bk { background-size: cover; background-position: center; color: transparent !important; }
+
+/* Results header: centered, the card back you played above the title, mode in gold, nameplate under it */
+.rhead { text-align: center; }
+.rhead .rback { width: 64px; aspect-ratio: 600 / 840; border-radius: 6px; transform: rotate(-5deg); box-shadow: 0 8px 18px rgba(0,0,0,.4); margin: 4px 0 8px; }
+.rhead h1 { margin: 6px 0 4px; }
+.rhead .rk { display: block; font: 700 13px system-ui, sans-serif; letter-spacing: 4px; text-transform: uppercase; color: var(--gold); }
+.rhead .fzwrap { display: flex; justify-content: center; margin-top: 10px; }
+/* Nameplates: keep the big word and the small details on one centered line */
+.fzplate { line-height: 1; }
+.fzplate small { line-height: 1; display: inline-block; position: relative; top: 1.5px; }
+.row .fzplate small { top: 1px; }
