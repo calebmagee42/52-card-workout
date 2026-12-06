@@ -244,7 +244,7 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .hcard { min-width: 0; aspect-ratio: 600 / 840; border: 0; border-radius: 10px; background: var(--panel); color: var(--ink); box-shadow: 0 8px 18px rgba(0,0,0,.35);
   padding: 10px; display: flex; flex-direction: column; justify-content: space-between; text-align: left; position: relative; overflow: hidden; font: inherit; cursor: pointer; }
 .hcard b { display: block; font: 700 15px Georgia, serif; } .hcard small { display: block; font-size: 11px; color: var(--muted); }
-.hcard img { position: absolute; right: -14px; top: -14px; width: 46px;  aspect-ratio: 600 / 840; transform: rotate(14deg); border-radius: 4px; }
+.hcard img { position: absolute; right: -14px; top: -14px; width: 46px;  aspect-ratio: 600 / 840; transform: rotate(5deg); border-radius: 4px; }
 .hcard-p { font: 700 32px/1 Georgia, serif; font-variant-numeric: tabular-nums; }
 .hcard-p small { font: 600 10px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; letter-spacing: 2px; color: var(--gold-dark); }
 .hcard-c { font-size: 11px; color: var(--muted); }
@@ -604,3 +604,66 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .tbar.out i { background: #b5432f; }
 .tlbl { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
 .btcp .row span > small, .row span > small.bm { display: block; color: var(--muted); font-size: 13px; }
+
+/* ---------- The Pyramid ---------- */
+.pyr { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--panel); border-radius: 16px; padding: 8px 12px 8px 14px; margin: 0 0 10px; box-shadow: 0 3px 10px rgba(0,0,0,.25); }
+.pyr .t { min-width: 0; }
+.pyr .t b { font: 700 16px Georgia, serif; display: block; }
+.pyr .t small { color: var(--muted); font-size: 12.5px; }
+.pyr .t small.hot { color: #b4521a; font-weight: 700; }
+.pyr .m { display: flex; align-items: flex-end; gap: 2px; height: 52px; flex: none; }
+.pyr .m i, .pk i { width: 7px; border-radius: 2px 2px 0 0; display: block; position: relative; }
+.pyr .m i.f, .pk i.f { background: repeating-linear-gradient(135deg, #e8742c 0 3px, #f2a35e 3px 6px); }
+.pyr .m i.f::after, .pk i.f::after { content: '🔥'; position: absolute; top: -17px; left: 50%; transform: translateX(-50%); font-size: 13px; }
+.pk { display: flex; align-items: flex-end; justify-content: center; gap: 2px; }
+.pk i { flex: 1; width: auto; max-width: 8px; }
+.pyrbuild .seg5 { grid-template-columns: repeat(5, 1fr); }
+.pyrbuild .seg:not(.seg3):not(.seg5) { grid-template-columns: repeat(4, 1fr); }
+.pyrbuild > .seg3 { margin-top: 12px; }
+.pkrow { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.pkrow > b { flex: none; width: 52px; font-weight: 600; }
+.pkrow .wchips { flex: 1; margin: 0; }
+.pkrow .wchips button { border-color: var(--line); font-size: 16px; }
+.pkrow .wchips button.on { border-color: currentColor; }
+.pyrnote { margin: 8px 0 4px; }
+.pyrprev { display: flex; justify-content: center; gap: 10px; padding: 18px 0 6px; }
+.pyrprev .pk { flex: 1; max-width: 140px; }
+.pyrprev.mon .pk { max-width: 220px; }
+.pyrprev .pk i { max-width: 9px; }
+.pyrsum { text-align: center; color: var(--muted); font-size: 14px; margin: 6px 0 12px; }
+.pyrsum b { color: var(--ink); }
+.pyrdeck { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; font-size: 15px; }
+.pyrdeck small { color: var(--muted); }
+.pyrdeck .lblink { margin: 0; flex: none; }
+.wsline { border-bottom: 1px solid var(--line); }
+.pkgate { text-align: center; color: var(--on-felt); padding: 34px 0 6px; }
+.pkgate > small { display: block; font: 700 13px system-ui, sans-serif; letter-spacing: 5px; text-transform: uppercase; color: var(--gold); }
+.pkgate h1 { font: 700 46px/1.1 Georgia, serif; margin: 10px 0 4px; }
+.pkgate > p { font: 20px Georgia, serif; color: var(--on-felt-muted); margin: 0; }
+.pgtile { width: 150px; height: 150px; margin: 30px auto 20px; border-radius: 26px; background: var(--panel); display: grid; place-items: center; box-shadow: 0 10px 26px rgba(0,0,0,.35); }
+.pgtile b { font-size: 64px; line-height: 1; }
+.pgchips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.pgchips span { padding: 6px 14px; border-radius: 999px; border: 1.5px solid rgba(200,162,74,.45); color: var(--on-felt); font-weight: 700; font-size: 15px; }
+.pgchips span.done { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+.pgchips span.next { border: 2.5px solid var(--gold); }
+.pgrest { margin-top: 22px; }
+.pgrest small { display: block; letter-spacing: 3px; text-transform: uppercase; font-size: 13px; color: var(--on-felt-muted); }
+.pgrest b { display: block; font: 700 56px/1.1 system-ui, sans-serif; }
+.pgpts { color: var(--on-felt-muted); margin: 14px 0 0; }
+.pyrow { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.pyrow:last-child { border-bottom: 0; }
+.pyrow .pk { width: 96px; height: 40px; flex: none; padding-top: 14px; box-sizing: content-box; }
+.pyrow .t { flex: 1; }
+.pyrow .t b { font: 700 16px Georgia, serif; display: block; }
+.pyrow .t small { color: var(--muted); font-size: 13px; }
+.pyrow em { font: 700 20px Georgia, serif; font-style: normal; }
+.pyrow .ok { color: #2E8B57; }
+.pkh { display: flex; justify-content: space-between; align-items: baseline; background: #f3e2a8; margin: 14px -12px 2px; padding: 8px 12px; border-radius: 10px; font: 700 15px Georgia, serif; }
+.pkh small { font: 600 12px system-ui, sans-serif; color: #2E8B57; margin-left: 6px; }
+.pkh small.no { color: var(--muted); }
+.pkh em { font-style: normal; }
+.pkrow > b { width: 60px; white-space: nowrap; }
+.pkgate .pgpts { font: 16px system-ui, sans-serif; }
+.pyr .m.wide { gap: 1.5px; }
+.pyr .m.wide i { width: 5px; }
+.pyr .t b small { font: 600 12.5px system-ui, sans-serif; color: var(--muted); }
