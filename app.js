@@ -494,7 +494,7 @@ function peakView(g) {
     document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
       <h2>End Workout?</h2><p>Your last card already counted.</p>
       <button class="btn primary" id="yes">End Workout</button>
-      <button class="btn ghost" id="keep">Keep going</button></div></div>`;
+      <button class="btn ghost" id="keep">Keep Going</button></div></div>`;
     document.getElementById('yes').onclick = () => { Rest.stop(); finishGame(g); go('results'); };
     document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };
   };
@@ -502,7 +502,7 @@ function peakView(g) {
 // Results: one row per peak with its bars, clean or skipped, and its points.
 function pyrPanel(r) {
   const P_ = r.pyr;
-  return `<section class="panel"><h2>Peak by peak</h2>${P_.peaks.map((pk, i) => `<div class="pyrow"><div class="pk">${pkBars(P_, pk, 40, { after: true, flame: pk.burp })}</div>
+  return `<section class="panel"><h2>Peak by Peak</h2>${P_.peaks.map((pk, i) => `<div class="pyrow"><div class="pk">${pkBars(P_, pk, 40, { after: true, flame: pk.burp })}</div>
     <div class="t"><b>${peakTitle(P_, i)}</b><small>${pyrClean(pk) ? '<span class="ok">✓ Clean</span> · ' : ''}${pk.done} of ${pk.n}${pk.skips ? ` · ${pk.skips} skipped` : ''}${pk.burp ? ' 🔥' : ''}</small></div><em>${pk.pts}</em></div>`).join('')}</section>`;
 }
 // "2 skips (both on Peak 3)".
@@ -677,7 +677,7 @@ const backTo = (view, label) => `<button class="back" data-go="${view}">‹ ${la
 // Main menu: Flip (pick a game mode), MyDeck (history and baselines), Settings (account).
 function menu() {
   $app.innerHTML = `
-    <header class="menuhead"><div class="suits">${suitDots()}</div><h1>${signedIn ? `Welcome back${userName() ? `, ${esc(userName())}` : ''}` : 'Welcome, guest'}</h1>${pref().reminder && retestDue() ? '<button class="menutag retest" data-go="baseline">Baseline retest due ›</button>' : '<div class="menutag">Play your cards right</div>'}</header>
+    <header class="menuhead"><div class="suits">${suitDots()}</div><h1>${signedIn ? `Welcome back${userName() ? `, ${esc(userName())}` : ''}` : 'Welcome, guest'}</h1>${pref().reminder && retestDue() ? '<button class="menutag retest" data-go="baseline">Baseline Retest Due ›</button>' : '<div class="menutag">Play your cards right</div>'}</header>
     <button class="flipcard" data-go="flip" aria-label="Flip: choose a game mode" style="background-image:url(${MENU_BACK})"><span>Flip</span></button>
     <div class="menupair">
       <button class="tile" data-go="mydeck">${ICON_DECK}<b>MyDeck</b><small>History and baselines</small></button>
@@ -688,11 +688,11 @@ function menu() {
 function flip() {
   $app.innerHTML = `
     <header class="top">${backTo('menu', 'Menu')}<div class="fliphead"><small>Choose your game</small><h1>Flip</h1><i></i><p>Pick a mode. Shuffle up.</p></div></header>
-    <h2 class="label">Game modes</h2>
+    <h2 class="label">Game Modes</h2>
     ${Object.entries(MODES).map(([k, m]) => `<button class="mode" data-go="${k === 'deck' ? 'home' : k}">
       <img src="${CARD_BACKS[k]}" alt="">
       <span><b>${m.name}</b><small>${m.blurb}</small></span><i>›</i></button>`).join('')}
-    <div class="mode soon"><span class="soonback">+</span><span><b>More modes</b><small>Coming later</small></span></div>`;
+    <div class="mode soon"><span class="soonback">+</span><span><b>More Modes</b><small>Coming later</small></span></div>`;
 }
 
 
@@ -767,30 +767,30 @@ function mydeck() {
     <header class="top">${backTo('menu', 'Menu')}<div class="orn"><i></i><b>✦</b><h1>MyDeck</h1><b>✦</b><i></i></div><div class="orn-suits">${suitDots()}</div></header>
     ${signedIn ? '' : `<p class="banner">You're playing as a guest, so this goes away when you close the app.</p>`}
     ${playerCard()}
-    <div class="sect"><h2>Recent hands</h2>${h.length ? '<button class="linkbtn" data-go="history">See all ›</button>' : ''}</div>
+    <div class="sect"><h2>Recent Hands</h2>${h.length ? '<button class="linkbtn" data-go="history">See All ›</button>' : ''}</div>
     ${hand ? `<div class="hand">${hand}</div>` : '<p class="muted small onfelt">No workouts yet. Tap Flip on the menu to start one.</p>'}
-    <section class="panel"><h2>Baseline progress</h2>
+    <section class="panel"><h2>Baseline Progress</h2>
       ${b ? `<p class="muted small sub">${bs.length > 1 ? `Since your first test (${new Date(first.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })})` : 'Your first test. Changes show after your next one.'}</p>
         <div class="prog">${moves.map(([l, k]) => `<div><small>${l}</small><b>${b[k]}</b>${k === 'curl' ? `<em>@${showWt(b.lb)}${unitName()}</em>` : ''}${delta(k)}</div>`).join('')}</div>
         <button class="due" data-go="baseline"><span>${left > 0 ? `Retest due in ${left} day${left === 1 ? '' : 's'}` : 'Retest due now'}</span><span>›</span></button>`
       : '<p class="muted small">No baseline yet. You take it the first time you play The Deck.</p>'}</section>
-    ${render.confirmClear ? `<section class="panel confirm"><h2>Are you sure?</h2>
+    ${render.confirmClear ? `<section class="panel confirm"><h2>Are You Sure?</h2>
         <p class="small">This deletes all ${h.length} workout${h.length === 1 ? '' : 's'} and resets your career stats. Your baselines are kept. This can't be undone.</p>
-        <button class="btn danger" id="clear-yes">Yes, delete all workouts</button><button class="btn ghost" id="clear-no">Cancel</button></section>`
-    : render.baseDel === 'choose' ? `<section class="panel confirm"><h2>Delete baseline</h2>
+        <button class="btn danger" id="clear-yes">Yes, Delete All Workouts</button><button class="btn ghost" id="clear-no">Cancel</button></section>`
+    : render.baseDel === 'choose' ? `<section class="panel confirm"><h2>Delete Baseline</h2>
         <p class="small">Choose what to delete.</p>
-        <button class="btn danger" id="base-prev"${bs.length > 1 ? '' : ' disabled'}>Delete previous baselines</button>
+        <button class="btn danger" id="base-prev"${bs.length > 1 ? '' : ' disabled'}>Delete Previous Baselines</button>
         <p class="muted small">${bs.length > 1 ? `Keeps your current baseline from ${fmtDate(b.date)}.` : 'You only have one baseline, so there are no previous ones.'}</p>
-        <button class="btn danger" id="base-all">Delete all baseline data</button>
+        <button class="btn danger" id="base-all">Delete All Baseline Data</button>
         <p class="muted small">Includes your current baseline. The Deck will ask for a new baseline test.</p>
         <button class="btn ghost" id="base-no">Cancel</button></section>`
-    : render.baseDel ? `<section class="panel confirm"><h2>Are you sure?</h2>
+    : render.baseDel ? `<section class="panel confirm"><h2>Are You Sure?</h2>
         <p class="small">${render.baseDel === 'prev'
           ? `This deletes ${bs.length - 1} previous baseline${bs.length === 2 ? '' : 's'} and keeps your current one from ${fmtDate(b.date)}. Your progress will count from that test.`
           : `This deletes all ${bs.length} baseline${bs.length === 1 ? '' : 's'}, including your current one. You'll take a new baseline test before your next game of The Deck.`} Your workouts are kept. This can't be undone.</p>
         <button class="btn danger" id="base-yes">${render.baseDel === 'prev' ? 'Yes, delete previous baselines' : 'Yes, delete all baselines'}</button><button class="btn ghost" id="base-no">Cancel</button></section>`
-    : `<div class="tilepair"><button class="tile2 danger" id="clear-hist"${h.length ? '' : ' disabled'}><b>Clear history</b><small>${h.length ? 'Delete all workouts' : 'No workouts to clear'}</small></button>
-        <button class="tile2 danger" id="base-del"${bs.length ? '' : ' disabled'}><b>Delete baseline</b><small>${bs.length ? 'Remove baseline data' : 'No baselines to delete'}</small></button></div>
+    : `<div class="tilepair"><button class="tile2 danger" id="clear-hist"${h.length ? '' : ' disabled'}><b>Clear History</b><small>${h.length ? 'Delete all workouts' : 'No workouts to clear'}</small></button>
+        <button class="tile2 danger" id="base-del"${bs.length ? '' : ' disabled'}><b>Delete Baseline</b><small>${bs.length ? 'Remove baseline data' : 'No baselines to delete'}</small></button></div>
       <div class="tile2 soon wide"><b>Customize</b><small>Coming later</small></div>`}`;
 }
 
@@ -808,8 +808,8 @@ const SET_PAGES = {
   account: ['Account', () => signedIn ? 'Username, email, sign out' : 'Sign in or sign up', 'Your sign-in details.'],
   workout: ['Workout', () => 'Timer, lb/kg, reminders', 'How workouts look and run.'],
   display: ['Display', () => 'Text size, animations', 'How the app looks.'],
-  sound: ['Sound & vibration', () => 'Sounds and buzzes', 'Pick what you hear and feel.'],
-  data: ['Your data', () => 'Export, delete account', 'Download or delete what you\'ve saved.'],
+  sound: ['Sound & Vibration', () => 'Sounds and buzzes', 'Pick what you hear and feel.'],
+  data: ['Your Data', () => 'Export, delete account', 'Download or delete what you\'ve saved.'],
   help: ['Help', () => 'How to play, feedback', 'Rules and ways to reach us.'],
 };
 function settings() {
@@ -824,25 +824,25 @@ const sw = (path, on, label, sub = '', off = false) => `<label class="switch${of
 const segPref = (path, cur, opts, cls = '') => `<div class="seg ${cls}">${opts.map(([v, l]) => `<button class="${cur === v ? 'on' : ''}" data-pref="${path}" data-val="${v}">${l}</button>`).join('')}</div>`;
 const setPage = {
   account() {
-    $app.innerHTML = setTop('account') + (signedIn && window.Sync ? Sync.panel() : `<section class="panel"><h2>Playing as a guest</h2>
+    $app.innerHTML = setTop('account') + (signedIn && window.Sync ? Sync.panel() : `<section class="panel"><h2>Playing as a Guest</h2>
       <p class="muted small">Nothing is saved while you're a guest. Sign in or create an account to keep your workouts and baselines.</p>
-      <button class="btn primary" id="guest-signin">Sign in or sign up</button></section>`);
+      <button class="btn primary" id="guest-signin">Sign In or Sign Up</button></section>`);
   },
   workout() {
     const p = pref();
-    $app.innerHTML = setTop('workout') + timerPanel() + `<section class="panel"><h2>During a workout</h2>
+    $app.innerHTML = setTop('workout') + timerPanel() + `<section class="panel"><h2>During a Workout</h2>
       ${sw('awake', p.awake, 'Keep screen awake', 'Stops your phone dimming while a workout is on screen')}
       ${sw('howTo', p.howTo, 'Show how-to text on cards', 'Turn off once you know the moves')}
       <div class="switch static"><span>Weight unit<small>For dumbbell cards and your baseline</small></span>${segPref('unit', p.unit, [['lb', 'lb'], ['kg', 'kg']], 'mini')}</div>
       ${sw('reminder', p.reminder, 'Retest reminder', 'Shows on the menu when your weekly baseline test is due')}</section>
-      <section class="panel"><h2>Saved setups</h2>
+      <section class="panel"><h2>Saved Setups</h2>
       ${wsSets().length ? wsSets().map(x => `<button class="linkrow" data-wsm="${x.id}"><span>${esc(x.name)}<small>${esc(wsSummary(x.ws))}</small></span><i>›</i></button>`).join('')
         : '<p class="muted small">None yet. Change the settings before a workout, and afterwards you can save them here with a name.</p>'}</section>
       <div id="modal"></div>`;
   },
   display() {
     const p = pref();
-    $app.innerHTML = setTop('display') + `<section class="panel"><h2>Text size</h2>
+    $app.innerHTML = setTop('display') + `<section class="panel"><h2>Text Size</h2>
       ${segPref('text', p.text, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']], 'seg3')}
       <p class="muted small">Makes everything in the app smaller or bigger.</p>
       ${sw('motion', p.motion, 'Animations and transitions', matchMedia('(prefers-reduced-motion: reduce)').matches ? 'Your phone is set to reduce motion, so these stay off' : 'Turn off for instant screen changes')}</section>`;
@@ -870,17 +870,17 @@ const setPage = {
   },
   data() {
     const n = db.history.length;
-    $app.innerHTML = setTop('data') + `<section class="panel"><h2>Export workout history</h2>
+    $app.innerHTML = setTop('data') + `<section class="panel"><h2>Export Workout History</h2>
       <p class="muted small">${n ? `Saves all ${n} workout${n === 1 ? '' : 's'} as a spreadsheet file (CSV) you can open in Numbers, Excel or Google Sheets.` : 'No workouts to export yet.'}</p>
-      <button class="btn" id="export-hist"${n ? '' : ' disabled'}>Export history</button></section>
-      ${!signedIn ? `<section class="panel"><h2>Delete account</h2><p class="muted small">You're playing as a guest, so there's no account or saved data to delete.</p></section>`
+      <button class="btn" id="export-hist"${n ? '' : ' disabled'}>Export History</button></section>
+      ${!signedIn ? `<section class="panel"><h2>Delete Account</h2><p class="muted small">You're playing as a guest, so there's no account or saved data to delete.</p></section>`
       : render.delAcct === 'busy' ? `<section class="panel confirm"><h2>Deleting…</h2><p class="small">Deleting your account. Keep the app open.</p></section>`
-      : render.delAcct ? `<section class="panel confirm"><h2>Are you sure?</h2>
+      : render.delAcct ? `<section class="panel confirm"><h2>Are You Sure?</h2>
         <p class="small">This permanently deletes your account, all ${n} workout${n === 1 ? '' : 's'} and all your baselines, on every device. You'll be signed out. This can't be undone.</p>
         ${n ? '<p class="muted small">Tip: export your history first if you want to keep a copy.</p>' : ''}
-        <button class="btn danger" id="del-yes">Yes, delete my account</button><button class="btn ghost" id="del-no">Cancel</button></section>`
-      : `<section class="panel"><h2>Delete account</h2><p class="muted small">Removes your account and everything saved to it.</p>
-        <button class="btn danger" id="del-acct">Delete account</button></section>`}`;
+        <button class="btn danger" id="del-yes">Yes, Delete My Account</button><button class="btn ghost" id="del-no">Cancel</button></section>`
+      : `<section class="panel"><h2>Delete Account</h2><p class="muted small">Removes your account and everything saved to it.</p>
+        <button class="btn danger" id="del-acct">Delete Account</button></section>`}`;
   },
   help() {
     $app.innerHTML = setTop('help') + `<section class="panel">
@@ -888,23 +888,23 @@ const setPage = {
       <button class="linkrow" data-set="feedback"><span>Send feedback<small>Tell us what to fix or add</small></span><i>›</i></button></section>`;
   },
   rules() {
-    $app.innerHTML = `<header class="top"><button class="back" data-set="help">‹ Help</button><h1>How to play</h1><p class="muted">The short version of the rulebook.</p></header>${RULES_HTML}`;
+    $app.innerHTML = `<header class="top"><button class="back" data-set="help">‹ Help</button><h1>How to Play</h1><p class="muted">The short version of the rulebook.</p></header>${RULES_HTML}`;
   },
   feedback() {
-    $app.innerHTML = `<header class="top"><button class="back" data-set="help">‹ Help</button><h1>Send feedback</h1><p class="muted">Found a bug or have an idea? Tell us.</p></header>
+    $app.innerHTML = `<header class="top"><button class="back" data-set="help">‹ Help</button><h1>Send Feedback</h1><p class="muted">Found a bug or have an idea? Tell us.</p></header>
       <section class="panel">${signedIn ? `<form id="fb-form"><textarea class="email fb" name="msg" maxlength="4000" rows="7" placeholder="What should we fix or add?" required>${esc(render.fbDraft || '')}</textarea>
-        <button class="btn primary" type="submit">Send feedback</button></form>`
-      : `<p class="muted small">Sign in to send feedback, so we know who it's from and can follow up.</p><button class="btn primary" id="guest-signin">Sign in or sign up</button>`}</section>`;
+        <button class="btn primary" type="submit">Send Feedback</button></form>`
+      : `<p class="muted small">Sign in to send feedback, so we know who it's from and can follow up.</p><button class="btn primary" id="guest-signin">Sign In or Sign Up</button>`}</section>`;
   },
 };
 const RULES_HTML = `
-  <section class="panel rules"><h2>The idea</h2>
+  <section class="panel rules"><h2>The Idea</h2>
     <p>Shuffle the deck, flip a card, do what it says, and move on. The goal is the whole deck in one workout. Stop whenever you like with End Workout. Your result is your points and how many of the 52 cards you completed.</p></section>
-  <section class="panel rules"><h2>The deck</h2>
+  <section class="panel rules"><h2>The Deck</h2>
     <p>Five suits of 10 cards, plus 2 wildcards.</p>
     <ul><li><b style="color:#B5432F">▲</b> Upper Body</li><li><b style="color:#C99A1E">●</b> Core</li><li><b style="color:#2E8B57">◆</b> Lower Body</li><li><b style="color:#2F6DB5">✚</b> Arms</li><li><b style="color:#6B4A8A">■</b> Legs</li></ul>
     <p>Each card's number (1 to 10) is how hard it is, and also how many points it's worth.</p></section>
-  <section class="panel rules"><h2>Baseline test (The Deck)</h2>
+  <section class="panel rules"><h2>Baseline Test (The Deck)</h2>
     <p>One max set in good form of push-ups, sit-ups, glute bridges, dumbbell curls (with the weight you used) and bodyweight squats. Every card's reps are a percentage of that suit's baseline, rounded up. Your curl weight is used on every dumbbell card. Retest every week; your numbers can go up or down.</p></section>
   <section class="panel rules"><h2>Scoring</h2>
     <ul><li><b>Card points:</b> the card's number.</li>
@@ -927,7 +927,7 @@ function timerPref() { db.prefs = db.prefs || {}; return Object.assign({ style: 
 function setTimerPref(k, v) { db.prefs = db.prefs || {}; db.prefs.timer = Object.assign(timerPref(), { [k]: v }); save(); render(); }
 function timerPanel() {
   const p = timerPref(), seg = (v, label) => `<button class="${p.style === v ? 'on' : ''}" data-timer-style="${v}">${label}</button>`;
-  return `<section class="panel"><h2>Workout timer</h2>
+  return `<section class="panel"><h2>Workout Timer</h2>
     <p class="muted small">Timed cards like planks and the wall sit get a countdown that beeps at the end.</p>
     <div class="seg">${seg('full', 'Full screen')}${seg('integrated', 'Integrated')}</div>
     <p class="muted small">${p.style === 'full' ? 'A big countdown fills the screen, easy to read from the floor.' : 'A slim timer bar sits under the card.'}</p>
@@ -1000,7 +1000,7 @@ function signinForm() {
       <label class="lbl" for="si-email">Email</label><input class="email" id="si-email" type="email" name="email" autocomplete="email" placeholder="you@example.com" value="${esc(authEmail)}" required>
       <label class="lbl" for="si-pw">Password</label><input class="email" id="si-pw" type="password" name="password" autocomplete="current-password" minlength="6" required>
       <button class="btn primary big" type="submit">Sign In</button>
-      <p class="note">Forgot your password? <button class="linkbtn" type="button" id="send-link">Email me a sign-in link</button></p>
+      <p class="note">Forgot your password? <button class="linkbtn" type="button" id="send-link">Email Me a Sign-In Link</button></p>
       ${statusLine()}
     </form>${authBack()}`;
 }
@@ -1011,7 +1011,7 @@ function signupForm() {
       <label class="lbl" for="su-email">Email</label><input class="email" id="su-email" type="email" name="email" autocomplete="email" placeholder="you@example.com" value="${esc(authEmail)}" required>
       <label class="lbl" for="su-pw">Password</label><input class="email" id="su-pw" type="password" name="password" autocomplete="new-password" minlength="6" placeholder="6 or more characters" required>
       <label class="lbl" for="su-pw2">Confirm password</label><input class="email" id="su-pw2" type="password" name="password2" autocomplete="new-password" minlength="6" placeholder="Type it again" required>
-      <button class="btn primary big" type="submit">Create account</button>
+      <button class="btn primary big" type="submit">Create Account</button>
       <p class="note">We'll email you a link to confirm your account.</p>
       ${statusLine()}
     </form>${authBack()}`;
@@ -1404,14 +1404,14 @@ const baseBack = () => { const f = render.baseFrom; return f === 'pyramid' ? 'se
 function baseline() {
   const b = currentBaseline() || {};
   $app.innerHTML = `
-    <header class="top"><button class="back" data-go="${baseBack()}">‹ Back</button><h1>Baseline test</h1>
+    <header class="top"><button class="back" data-go="${baseBack()}">‹ Back</button><h1>Baseline Test</h1>
       <p class="muted">One max set of each move, in good form. Stop at the first rep where form breaks. The last clean rep is your number.</p></header>
     <form class="panel" id="bf">
       ${BASELINE_FIELDS.map(f => `<label class="field"><span><i style="color:${SUITS[f.suit].color}">${SUITS[f.suit].symbol}</i> ${f.key === 'lb' ? `Curl weight (${unitName()})` : f.label}</span>
         ${f.key === 'lb' ? `<input type="number" inputmode="decimal" step="any" min="0.5" max="999" name="lb" value="${b.lb ? showWt(b.lb) : ''}" required>`
           : `<input type="number" inputmode="numeric" min="1" max="999" name="${f.key}" value="${b[f.key] || ''}" required>`}
         <small class="muted">${f.hint}</small></label>`).join('')}
-      <button class="btn primary big" type="submit">Save baseline</button>
+      <button class="btn primary big" type="submit">Save Baseline</button>
     </form>`;
   document.getElementById('bf').onsubmit = e => {
     e.preventDefault();
@@ -1447,15 +1447,15 @@ function setup() {
   const lbNow = ws.lb || defLb;
   const tags = wsTags(ws);
   const settingsPanel = `<section class="panel wspanel">
-    ${render.btc ? sec('rest', 'Rest &amp; timers', `Rest off (Beat the Clock) · auto-start ${ws.auto ? 'on' : 'off'}`,
+    ${render.btc ? sec('rest', 'Rest &amp; Timers', `Rest off (Beat the Clock) · auto-start ${ws.auto ? 'on' : 'off'}`,
       `<div class="lockbanner"><span class="lbic">${CLOCK_ICON}</span><span><b>Rest timer is off</b><small>Beat the Clock is on. Turn it off in Modifiers to use a rest timer.</small><button class="lblink" id="go-mods">Go to Modifiers ›</button></span></div>`
       + tog('auto', 'Auto-start timed cards', 'Planks, wall sits and holds start when the card flips'))
-    : sec('rest', 'Rest &amp; timers', `${ws.rest ? `Rest ${ws.rest}s${pyr ? ` between ${ws.restAt}` : ''}` : 'No rest'} · chime ${ws.chime ? 'on' : 'off'} · auto-start ${ws.auto ? 'on' : 'off'}`,
+    : sec('rest', 'Rest &amp; Timers', `${ws.rest ? `Rest ${ws.rest}s${pyr ? ` between ${ws.restAt}` : ''}` : 'No rest'} · chime ${ws.chime ? 'on' : 'off'} · auto-start ${ws.auto ? 'on' : 'off'}`,
       row(pyr ? 'Rest timer' : 'Rest between cards', seg('rest', [[0, 'Off'], [15, '15s'], [30, '30s'], [45, '45s'], [60, '60s'], [90, '90s']], 'seg6'), 'tap to skip')
       + (pyr && ws.rest ? row('Rest between', seg('restAt', [['peaks', 'Peaks'], ['cards', 'Cards']]), 'cards includes between peaks') : '')
       + tog('chime', 'Chime when rest ends', ws.rest ? '' : 'Turn on a rest timer to use this')
       + tog('auto', 'Auto-start timed cards', 'Planks, wall sits and holds start when the card flips'))}
-    ${pyr ? `<div class="wsline">${tog('wild', 'Burpees', 'Full-body finisher at the top of a random peak (or the monster peak)')}</div>` : sec('deck', 'The deck', `${deckCount(ws)} cards · ${ws.suits.length} of 5 suits · wildcards ${ws.wild ? 'in' : 'out'}`,
+    ${pyr ? `<div class="wsline">${tog('wild', 'Burpees', 'Full-body finisher at the top of a random peak (or the monster peak)')}</div>` : sec('deck', 'Cards in Play', `${deckCount(ws)} cards · ${ws.suits.length} of 5 suits · wildcards ${ws.wild ? 'in' : 'out'}`,
       row('Suits in play', `<div class="wchips">${Object.keys(SUITS).map(x => `<button class="${ws.suits.includes(x) ? '' : 'off'}" style="color:${SUITS[x].color}" data-wsuit="${x}">${SUITS[x].symbol}<small>${SUIT_SHORT[x]}</small></button>`).join('')}</div>`, `${ws.suits.length} of 5`)
       + row('Deck size', seg('size', [['full', `Full ${deckCount(ws, 'full')}`], ['half', `Half ${deckCount(ws, 'half')}`], ['quick', `Quick ${deckCount(ws, 'quick')}`]], 'seg3'))
       + tog('wild', 'Wildcards', 'Finisher and Double Down'))}
@@ -1485,7 +1485,7 @@ function setup() {
   const pyrSum = pyr && (pyr.kind === 'monster'
     ? (render.fz ? `Fatigue on: all five 10s twice${ws.wild ? ', burpees in between' : ''}` : ws.wild ? 'burpees at the top before you head down' : 'no burpees')
     : `${nPk} peak${nPk === 1 ? '' : 's'} of ${perPk} · ${ws.wild ? `burpees at the top of ${nPk === 1 ? 'the peak' : 'a random peak'}` : 'no burpees'}`);
-  const buildPanel = pyr ? `<section class="panel pyrbuild"><b class="ttl">Build your Pyramid</b>
+  const buildPanel = pyr ? `<section class="panel pyrbuild"><b class="ttl">Build Your Pyramid</b>
     ${pseg('kind', [['suited', 'Suited'], ['mixed', 'Mixed'], ['monster', 'Monster']], 'seg3')}
     ${pyr.kind !== 'monster' ? row('Peaks', pseg('peaks', [1, 2, 3, 4, 5].map(n => [n, n]), 'seg5')) : ''}
     ${pyr.kind === 'suited' ? Array.from({ length: pyr.peaks }, (_, i) => `<div class="pkrow"><b>Peak ${i + 1}</b><div class="wchips">${PYR_SUITS.map(x => `<button class="${pyr.suits[i] === x ? 'on' : ''}" style="color:${SUITS[x].color}" data-pyrsuit="${i}" data-val="${x}">${SUITS[x].symbol}<small>${SUIT_SHORT[x]}</small></button>`).join('')}</div></div>`).join('') : ''}
@@ -1586,7 +1586,7 @@ function showRules(mode) {
   const marks = Object.keys(SUITS);
   m.innerHTML = `<div class="modal" id="rules-bg"><div class="sheet rules"><span class="rk">Rules</span><h2>${MODES[mode].name}</h2>
     <ul>${RULES[mode].map((t, i, a) => `<li>${mode === 'pyramid' && i === a.length - 1 ? `<span>${STAR_SVG(20)}</span>` : `<span style="color:${SUITS[marks[i % marks.length]].color}">${SUITS[marks[i % marks.length]].symbol}</span>`}${esc(t)}</li>`).join('')}</ul>
-    <button class="btn primary" id="rules-ok">Got it</button></div></div>`;
+    <button class="btn primary" id="rules-ok">Got It</button></div></div>`;
   const close = () => { m.innerHTML = ''; };
   document.getElementById('rules-ok').onclick = close;
   document.getElementById('rules-bg').onclick = e => { if (e.target.id === 'rules-bg') close(); };
@@ -1607,8 +1607,8 @@ function rulesCoach() {
     <div class="ring" style="left:${ring.l}px;top:${ring.t}px;width:${ring.w}px;height:${ring.h}px"></div>
     <svg class="arrow" width="${W}" height="${tipTop}" aria-hidden="true"><path d="M${x1},${y1} Q${cx},${cy} ${x2},${y2}" class="shaft"/>
       <polyline points="${wing(0.5)} ${x2},${y2} ${wing(-0.5)}"/></svg>
-    <div class="tip" style="top:${tipTop}px"><h3>Every mode has rules</h3><p>Tap <b>Rules</b> any time to see how this mode is played and scored.</p>
-      <button class="btn primary" id="coach-ok">Got it</button></div></div>`);
+    <div class="tip" style="top:${tipTop}px"><h3>Every Mode Has Rules</h3><p>Tap <b>Rules</b> any time to see how this mode is played and scored.</p>
+      <button class="btn primary" id="coach-ok">Got It</button></div></div>`);
   document.getElementById('coach-ok').onclick = () => { db.rulesSeen = true; save(); document.querySelector('.coach').remove(); };
 }
 // Redraw the Shuffled screen without jumping back to the top.
@@ -1674,10 +1674,10 @@ function wsManage(id, confirmDel) {
   const x = wsSet(id), m = document.getElementById('modal'); if (!x || !m) return;
   m.innerHTML = `<div class="modal"><div class="sheet">
     ${confirmDel ? `<h2>Delete "${esc(x.name)}"?</h2><p class="muted small">It comes off your quick settings. Workouts you already played with it stay in your history.</p>
-      <button class="btn danger" id="wsm-del2">Yes, delete it</button><button class="btn ghost" id="wsm-close">Cancel</button>`
+      <button class="btn danger" id="wsm-del2">Yes, Delete It</button><button class="btn ghost" id="wsm-close">Cancel</button>`
     : `<h2>${esc(x.name)}</h2><p class="muted small">${esc(wsSummary(x.ws))}</p>
       <form id="wsm-form"><label class="field"><span>Name</span><input class="email" name="n" maxlength="24" value="${esc(x.name)}" required></label>
-      <button class="btn primary" type="submit">Save name</button></form>
+      <button class="btn primary" type="submit">Save Name</button></form>
       <button class="btn danger" id="wsm-del">Delete</button><button class="btn ghost" id="wsm-close">Close</button>`}</div></div>`;
   const close = () => { m.innerHTML = ''; };
   m.querySelector('#wsm-close').onclick = close;
@@ -1768,9 +1768,9 @@ function play() {
   document.getElementById('end').onclick = () => {
     document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
       <h2>End Workout?</h2><p>Did you finish the card that's showing (${esc(c.name)})?</p>
-      <button class="btn primary" id="yes">Yes, count it</button>
-      <button class="btn" id="no">No, don't count it</button>
-      <button class="btn ghost" id="keep">Keep playing</button></div></div>`;
+      <button class="btn primary" id="yes">Yes, Count It</button>
+      <button class="btn" id="no">No, Don't Count It</button>
+      <button class="btn ghost" id="keep">Keep Playing</button></div></div>`;
     document.getElementById('yes').onclick = () => { completeCurrent(g); finishGame(g); go('results'); };
     document.getElementById('no').onclick = () => { finishGame(g); go('results'); };
     document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };
@@ -1806,9 +1806,9 @@ function btcPause(g) {
   if (dealing || g.btc.out) return;
   const doPause = () => { g.btc.paused = btcLeft(g); g.btc.forfeit = true; save(); Clock.stop(); const m = document.getElementById('modal'); if (m) m.innerHTML = ''; pausedView(g); };
   if (g.btc.forfeit) return doPause();
-  document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet"><h2>Pause the clock?</h2>
+  document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet"><h2>Pause the Clock?</h2>
     <p class="muted">The clock stops, but you'll lose the time bonus for this workout. Clearing the deck still earns the clean-deck bonus.</p>
-    <button class="btn primary" id="pz-yes">Pause</button><button class="btn ghost" id="pz-no">Keep going</button></div></div>`;
+    <button class="btn primary" id="pz-yes">Pause</button><button class="btn ghost" id="pz-no">Keep Going</button></div></div>`;
   document.getElementById('pz-yes').onclick = doPause;
   document.getElementById('pz-no').onclick = () => { document.getElementById('modal').innerHTML = ''; };
 }
@@ -1832,7 +1832,7 @@ function timeUp(g) {
   const t = document.getElementById('btc-t'); if (t) { t.textContent = '0:00'; t.closest('.clk').classList.add('red'); }
   document.body.insertAdjacentHTML('beforeend', `<div class="btc-ov tu-dim"></div><div class="btc-ov tu-stamp${first && motionOn() ? ' pop' : ''}">TIME!</div>
     <div class="btc-ov tu-bar"><p>${c ? 'Did you finish this card?' : 'Time ran out between peaks.'}</p>${c ? `<div class="muted small">${esc(c.name)}${lab && id !== 'W2' ? ` · ${esc(lab.main.toLowerCase())}` : ''}</div>` : ''}
-    ${c ? `<button class="btn primary" id="tu-yes">Yes, count it</button><button class="btn" id="tu-no">No, don't count it</button>` : '<button class="btn primary" id="tu-no">See results</button>'}</div>`);
+    ${c ? `<button class="btn primary" id="tu-yes">Yes, Count It</button><button class="btn" id="tu-no">No, Don't Count It</button>` : '<button class="btn primary" id="tu-no">See Results</button>'}</div>`);
   const end = yes => { if (yes && c && g.deck.length) completeCurrent(g); finishGame(g); go('results'); };
   if (c) document.getElementById('tu-yes').onclick = () => end(true);
   document.getElementById('tu-no').onclick = () => end(false);
@@ -1908,7 +1908,7 @@ function fzLevelUp(g) {
   m.innerHTML = `<div class="modal fzmodal" id="fz-bg"><div class="fzpop"><small>Level up</small><b>Level ${L}</b>
     <p>You're ${g.fz.n} cards in. It gets harder from here.</p>
     <div class="fzchips"><span>${g.mode === 'classic' ? `+${L} rep${L === 1 ? '' : 's'} per card` : `Reps +${L * 10}%`}</span><span>+${L} pt${L === 1 ? '' : 's'} per card</span></div>
-    <button class="btn primary" id="fz-ok">Keep going</button></div></div>`;
+    <button class="btn primary" id="fz-ok">Keep Going</button></div></div>`;
   const close = () => { m.innerHTML = ''; };
   document.getElementById('fz-ok').onclick = close;
   document.getElementById('fz-bg').onclick = e => { if (e.target.id === 'fz-bg') close(); };
@@ -1925,7 +1925,7 @@ function restView(g) {
       <div class="dial">${Timer.ring(150, 1, 8)}<b id="rest-n"></b></div>
       <p>Next card coming up</p></section></div></div>
     <div class="actions">
-      <button class="btn primary big" id="rest-skip">Skip rest</button>
+      <button class="btn primary big" id="rest-skip">Skip Rest</button>
       <div class="two"><button class="btn ghost" id="rest-add">+15 sec</button><button class="btn ghost" id="end">End Workout</button></div>
     </div>
     <div id="modal"></div>`;
@@ -1950,7 +1950,7 @@ function restView(g) {
     document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
       <h2>End Workout?</h2><p>Your last card already counted.</p>
       <button class="btn primary" id="yes">End Workout</button>
-      <button class="btn ghost" id="keep">Keep going</button></div></div>`;
+      <button class="btn ghost" id="keep">Keep Going</button></div></div>`;
     document.getElementById('yes').onclick = () => { Rest.stop(); finishGame(g); go('results'); };
     document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };
   };
@@ -2025,7 +2025,7 @@ const Timer = {
     const again = TI.again + (T.c.type === 'secSide' ? 'Other side' : 'Again');
     if (T.full) {
       const row = Timer.el('.brow');
-      row.innerHTML = T.phase === 'done' ? `<button class="ghost" data-t="again">${again}</button><button data-t="next">Done, next card</button>`
+      row.innerHTML = T.phase === 'done' ? `<button class="ghost" data-t="again">${again}</button><button data-t="next">Done, Next Card</button>`
         : T.phase === 'lead' ? `<button class="ghost" data-t="close">${TI.stop}Cancel</button>`
         : `<button class="ghost" data-t="pause">${T.paused ? TI.play + 'Resume' : TI.pause + 'Pause'}</button><button class="ghost" data-t="close">${TI.stop}Stop</button>`;
       row.onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; Timer.act(b.dataset.t); };
@@ -2077,8 +2077,8 @@ function results() {
     ${r.pyr ? pyrPanel(r) : ''}
     ${r.btc ? btcPanel(r) : ''}
     ${r.fz ? fzPanel(r.fz) : ''}
-    ${bonus.length ? `<section class="panel"><h2>Bonuses and penalties</h2>${bonus.map(l => `<div class="row"><span>${esc(l.note)}${bmath(l)}</span><b>${l.pts > 0 ? '+' : ''}${l.pts}</b></div>`).join('')}</section>` : ''}
-    <section class="panel"><button class="btn primary big" data-go="menu">Main menu</button></section>
+    ${bonus.length ? `<section class="panel"><h2>Bonuses and Penalties</h2>${bonus.map(l => `<div class="row"><span>${esc(l.note)}${bmath(l)}</span><b>${l.pts > 0 ? '+' : ''}${l.pts}</b></div>`).join('')}</section>` : ''}
+    <section class="panel"><button class="btn primary big" data-go="menu">Main Menu</button></section>
     <div id="modal"></div>`;
   render.view = null;
   if (r.btc && r.btc.cleared && !r.btc.paused && !r.btc.seen) { r.btc.seen = true; save(); btcClearedPop(r); }
@@ -2100,7 +2100,7 @@ function btcClearedPop(r) {
   Sfx.play('bonus', 0.3);
   m.innerHTML = `<div class="modal fzmodal" id="tb-bg"><div class="fzpop tbpop"><small>Deck cleared</small><b>${Timer.fmt(b.left)} left</b><p>You beat the clock!</p>
     <div class="tbmath"><span>${b.mins} min</span><i>×</i><span>${BTC_RATE[b.min]} pt${BTC_RATE[b.min] === 1 ? '' : 's'}</span>${parts.map(x => `<i>×</i><span>${x}</span>`).join('')}</div>
-    <div class="tbtot">+${b.bonus} pts</div><button class="btn primary" id="tb-ok">See results</button></div></div>`;
+    <div class="tbtot">+${b.bonus} pts</div><button class="btn primary" id="tb-ok">See Results</button></div></div>`;
   const close = () => { m.innerHTML = ''; if (r.ask && signedIn) askSaveSheet(r); };
   document.getElementById('tb-ok').onclick = close;
   document.getElementById('tb-bg').onclick = e => { if (e.target.id === 'tb-bg') close(); };
@@ -2114,19 +2114,19 @@ function askSaveSheet(r, asNew) {
   if (r.ask === 'update' && from && !asNew) {
     m.innerHTML = `<div class="modal"><div class="sheet wsheet"><h2>You changed "${esc(from.name)}"</h2>
       <p class="muted small center">Keep these changes for next time?</p><div class="wpills">${pills.map(x => `<span>${esc(x)}</span>`).join('')}</div>
-      <button class="btn primary" id="as-up">Update "${esc(from.name)}"</button><button class="btn" id="as-new">Save as a new one</button><button class="btn ghost" id="as-no">Keep it as it was</button></div></div>`;
+      <button class="btn primary" id="as-up">Update "${esc(from.name)}"</button><button class="btn" id="as-new">Save as a New One</button><button class="btn ghost" id="as-no">Keep It as It Was</button></div></div>`;
     m.querySelector('#as-up').onclick = () => { saveWsSet(null, r.ws, from.id); done(`Updated ${from.name}`); };
     m.querySelector('#as-new').onclick = () => askSaveSheet(r, true);
     m.querySelector('#as-no').onclick = () => done();
     return;
   }
   const guess = (wsTags(r.ws).slice(0, 2).join(' · ') || (r.ws.rest ? `Rest ${r.ws.rest}s` : 'My setup')).slice(0, 24);
-  m.innerHTML = `<div class="modal"><div class="sheet wsheet"><h2>Save these settings?</h2>
+  m.innerHTML = `<div class="modal"><div class="sheet wsheet"><h2>Save These Settings?</h2>
     <p class="muted small center">You changed the settings for this workout. Save them to use again with one tap.</p>
     <div class="wpills">${pills.map(x => `<span>${esc(x)}</span>`).join('')}</div>
     <form id="as-form"><label class="field"><span>Name</span><input class="email" name="n" maxlength="24" value="${esc(guess)}" required></label>
-    <button class="btn primary" type="submit">Save to quick settings</button></form>
-    <button class="btn ghost" id="as-no">No thanks</button></div></div>`;
+    <button class="btn primary" type="submit">Save to Quick Settings</button></form>
+    <button class="btn ghost" id="as-no">No Thanks</button></div></div>`;
   m.querySelector('#as-form').onsubmit = e => { e.preventDefault(); const n = e.target.n.value.trim().slice(0, 24); if (!n) return; saveWsSet(n, r.ws); done(`Saved ${n} to quick settings`); };
   m.querySelector('#as-no').onclick = () => done();
 }
@@ -2162,11 +2162,11 @@ function hand() {
       <p class="hp-sub">${modeName(h)}${h.pyr ? ` · ${pyrName(h.pyr)}` : ''}${otherTags(h).length ? ` · ${esc(otherTags(h).join(' · '))}` : ''} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p>${lookOf(h) ? `<div class="fzwrap">${plateOf(h)}</div>` : ''}</header>
     ${n ? `<div class="hp-fan${lookOf(h) ? ' m-' + lookOf(h) : ''}">${fan}</div>` : ''}
     <div class="hp-tiles"><div><b>${n0(h.points)}</b><small>Points</small></div><div><b>${h.cards}</b><small>Cards</small></div><div><b>${h.skips || 0}</b><small>Skips</small></div>${h.pyr ? `<div><b>${h.pyr.peaks.filter(pyrClean).length} / ${h.pyr.peaks.length}</b><small>Clean peaks</small></div>` : `<div><b>${bestRunOf(h)}</b><small>Best combo</small></div>`}</div>
-    <section class="panel"><h2>Play by play</h2>${rows || '<p class="muted small">Card-by-card detail is only kept for your 50 most recent workouts.</p>'}</section>
-    ${render.confirmDelHand ? `<section class="panel confirm" id="hand-del-panel"><h2>Delete this workout?</h2>
+    <section class="panel"><h2>Play by Play</h2>${rows || '<p class="muted small">Card-by-card detail is only kept for your 50 most recent workouts.</p>'}</section>
+    ${render.confirmDelHand ? `<section class="panel confirm" id="hand-del-panel"><h2>Delete This Workout?</h2>
         <p class="small">This removes the ${MON[d.getMonth()]} ${d.getDate()} workout (${n0(h.points)} points, ${h.cards} cards) from your history and career stats. This can't be undone.</p>
-        <button class="btn danger" id="hand-del-yes">Yes, delete workout</button><button class="btn ghost" id="hand-del-no">Cancel</button></section>`
-      : `<button class="tile2 danger hand-del" id="hand-del"><b>Delete this workout</b><small>Remove it from your history</small></button>`}`;
+        <button class="btn danger" id="hand-del-yes">Yes, Delete Workout</button><button class="btn ghost" id="hand-del-no">Cancel</button></section>`
+      : `<button class="tile2 danger hand-del" id="hand-del"><b>Delete This Workout</b><small>Remove it from your history</small></button>`}`;
   requestAnimationFrame(centerFan);
   if (render.confirmDelHand) requestAnimationFrame(() => { const p = document.getElementById('hand-del-panel'); if (p) p.scrollIntoView({ block: 'center' }); });
 }
@@ -2181,9 +2181,9 @@ function centerFan() {
 
 function history() {
   $app.innerHTML = `
-    <header class="top"><button class="back" data-go="mydeck">‹ MyDeck</button><h1>Workout history</h1></header>
+    <header class="top"><button class="back" data-go="mydeck">‹ MyDeck</button><h1>Workout History</h1></header>
     <section class="panel">${db.history.map(historyRow).join('') || '<p class="muted">No workouts yet.</p>'}</section>
-    <section class="panel"><h2>Baseline history</h2>${db.baselines.slice().reverse().map(b => `<div class="row"><span>${fmtDate(b.date)}</span><span class="small">${b.push} · ${b.sit} · ${b.bridge} · ${b.curl}@${showWt(b.lb)} · ${b.squat}</span></div>`).join('')}
+    <section class="panel"><h2>Baseline History</h2>${db.baselines.slice().reverse().map(b => `<div class="row"><span>${fmtDate(b.date)}</span><span class="small">${b.push} · ${b.sit} · ${b.bridge} · ${b.curl}@${showWt(b.lb)} · ${b.squat}</span></div>`).join('')}
     <p class="muted small">Push-ups · sit-ups · bridges · curls@${unitName()} · squats</p></section>`;
 }
 
@@ -2307,7 +2307,7 @@ document.addEventListener('submit', async e => {
   render.fbDraft = ta.value; btn.disabled = true; btn.textContent = 'Sending…';
   const ok = await sendFeedback(ta.value);
   if (ok) { render.fbDraft = ''; if (render.setPage === 'feedback') openSetPage('help'); }
-  else { btn.disabled = false; btn.textContent = 'Send feedback'; }
+  else { btn.disabled = false; btn.textContent = 'Send Feedback'; }
 });
 function openSetPage(k) {
   render.setPage = k || null; render.delAcct = null; render();
