@@ -238,7 +238,7 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 /* ---------- MyDeck: recent hands, baseline progress, tiles ---------- */
 .sect { display: flex; justify-content: space-between; align-items: baseline; margin: 10px 2px 8px; }
 .sect h2 { margin: 0; font: 700 20px Georgia, serif; color: var(--on-felt); }
-.linkbtn { background: none; border: 0; padding: 0; color: var(--gold); font: 600 14px/1 inherit; font-family: inherit; cursor: pointer; }
+.sect .linkbtn { background: none; border: 0; padding: 0; color: var(--gold); font-family: inherit; font-weight: 600; font-size: 14px; line-height: 1; cursor: pointer; }
 .onfelt { color: var(--on-felt-muted); margin: 0 2px 12px; }
 .hand { display: grid; grid-template-columns: repeat(3, minmax(0, 132px)); justify-content: space-between; gap: 10px; padding: 4px 2px 12px; }
 .hcard { min-width: 0; aspect-ratio: 600 / 840; border: 0; border-radius: 10px; background: var(--panel); color: var(--ink); box-shadow: 0 8px 18px rgba(0,0,0,.35);
@@ -255,7 +255,7 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .prog b { display: block; font: 700 20px Georgia, serif; font-variant-numeric: tabular-nums; }
 .prog em { display: block; font-style: normal; font-size: 10px; color: var(--muted); margin-top: -2px; }
 .prog .up, .prog .dn, .prog .eq { font-size: 11px; font-weight: 700; } .prog .up { color: #2E8B57; } .prog .dn { color: #B5432F; } .prog .eq { color: var(--muted); }
-.due { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 12px; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--dd); color: var(--ink); font: 600 14px inherit; font-family: inherit; cursor: pointer; }
+.due { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 12px; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--dd); color: var(--ink); font-family: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
 .tilepair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
 .tile2 { display: block; text-align: left; border: 0; font: inherit; color: var(--ink); background: var(--panel); border-radius: 18px; padding: 14px; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
 .tile2 b { display: block; font: 700 18px Georgia, serif; } .tile2 small { color: var(--muted); font-size: 13px; }
@@ -308,9 +308,9 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .tstrip .tx b { display: block; font: 700 26px Georgia, serif; font-variant-numeric: tabular-nums; }
 .tstrip .tx b.lead, .tstrip .tx b.time { color: var(--gold); }
 .tstrip .tx small { color: var(--on-felt-muted); font-size: 12px; letter-spacing: 1px; text-transform: uppercase; }
-.tbtn { border: 0; border-radius: 12px; padding: 10px 16px; font: 700 15px inherit; font-family: inherit; background: var(--gold); color: #1d1a15; cursor: pointer; white-space: nowrap; }
+.tbtn { border: 0; border-radius: 12px; padding: 10px 16px; font-family: inherit; font-weight: 700; font-size: 15px; background: var(--gold); color: #1d1a15; cursor: pointer; white-space: nowrap; }
 .tbtn.ghost, .tfull button.ghost { background: transparent; border: 1px solid rgba(245,239,223,.5); color: var(--on-felt); }
-.tstart { display: block; width: 100%; max-width: 420px; margin: 10px auto 0; padding: 13px; border-radius: 16px; border: 1px solid var(--gold); background: rgba(0,0,0,.2); color: var(--gold); font: 700 17px inherit; font-family: inherit; cursor: pointer; }
+.tstart { display: block; width: 100%; max-width: 420px; margin: 10px auto 0; padding: 13px; border-radius: 16px; border: 1px solid var(--gold); background: rgba(0,0,0,.2); color: var(--gold); font-family: inherit; font-weight: 700; font-size: 17px; cursor: pointer; }
 .tfull { position: fixed; inset: 0; z-index: 999; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px;
   background: radial-gradient(circle at 50% 35%, #16402c, #071a11); color: var(--on-felt); animation: tfull-in .25s ease-out; }
 @keyframes tfull-in { from { opacity: 0; } }
@@ -322,10 +322,10 @@ h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; colo
 .tfull .dial b.time { color: var(--gold); }
 .tfull .hint { min-height: 20px; margin-top: 22px; color: var(--on-felt-muted); font-size: 14px; text-align: center; }
 .tfull .brow { display: flex; gap: 12px; margin-top: 18px; }
-.tfull button { border: 0; border-radius: 14px; padding: 14px 22px; font: 700 16px inherit; font-family: inherit; background: var(--gold); color: #1d1a15; cursor: pointer; }
+.tfull button { border: 0; border-radius: 14px; padding: 14px 22px; font-family: inherit; font-weight: 700; font-size: 16px; background: var(--gold); color: #1d1a15; cursor: pointer; }
 /* Settings: segmented choice and an on/off switch */
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 10px 0 6px; border-radius: 12px; background: var(--dd); }
-.seg button { border: 0; border-radius: 9px; padding: 10px; background: transparent; font: 600 15px inherit; font-family: inherit; color: var(--ink); cursor: pointer; }
+.seg button { border: 0; border-radius: 9px; padding: 10px; background: transparent; font-family: inherit; font-weight: 600; font-size: 15px; color: var(--ink); cursor: pointer; }
 .seg button.on { background: var(--ink); color: var(--gold); }
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); cursor: pointer; }
 .switch input { position: absolute; opacity: 0; pointer-events: none; }
@@ -404,7 +404,7 @@ html.nomotion #app * { animation: none !important; transition: none !important; 
 .hlgrid b { font: 700 20px Georgia, serif; }
 .qs { display: flex; gap: 8px; overflow-x: auto; margin: 8px -4px 2px; padding: 0 4px 4px; scrollbar-width: none; }
 .qs::-webkit-scrollbar { display: none; }
-.qs button { flex: none; padding: 8px 14px; border-radius: 20px; background: #fff; border: 1px solid var(--line); font: 600 14px inherit; font-family: inherit; color: var(--ink); cursor: pointer;
+.qs button { flex: none; padding: 8px 14px; border-radius: 20px; background: #fff; border: 1px solid var(--line); font-family: inherit; font-weight: 600; font-size: 14px; color: var(--ink); cursor: pointer;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .qs button.on { background: var(--ink); color: var(--gold); border-color: var(--ink); }
 .qs button.cus { background: transparent; border: 2px dashed var(--gold-dark); color: var(--gold-dark); }
@@ -437,7 +437,7 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .wstep button { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--ink); color: var(--gold); font-size: 20px; cursor: pointer; }
 .wstep b { min-width: 62px; text-align: center; font-size: 16px; }
 .wstagnote { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--dd); font-size: 13px; }
-.wsreset { display: block; margin: 8px auto 0; border: 0; background: none; font: 600 14px inherit; font-family: inherit; color: var(--gold-dark); cursor: pointer; }
+.wsreset { display: block; margin: 8px auto 0; border: 0; background: none; font-family: inherit; font-weight: 600; font-size: 14px; color: var(--gold-dark); cursor: pointer; }
 .wtag { color: var(--gold-dark); font-size: 12px; }
 .wpills { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 4px 0 6px; }
 .wpills span { font-size: 12px; padding: 3px 9px; border-radius: 20px; background: var(--dd); }
@@ -484,7 +484,7 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 
 /* Shuffled: retest reminder bar, curl weight row, and the card back that glides in from the mode list */
 .duebar { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px;
-  background: rgba(0,0,0,.25); border: 1px solid rgba(200,162,74,.5); color: var(--on-felt); font: 500 14px inherit; font-family: inherit; text-align: left; cursor: pointer; }
+  background: rgba(0,0,0,.25); border: 1px solid rgba(200,162,74,.5); color: var(--on-felt); font-family: inherit; font-weight: 500; font-size: 14px; text-align: left; cursor: pointer; }
 .duebar b { color: var(--gold); white-space: nowrap; }
 .wtrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 15px; }
 .wtrow span i { font-style: normal; }
@@ -574,7 +574,7 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .lockbanner .lbic { color: var(--gold-dark); flex: none; padding-top: 1px; }
 .lockbanner b { display: block; font-size: 15px; }
 .lockbanner small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
-.lblink { border: 0; background: none; padding: 4px 0 0; font: 700 14px inherit; font-family: inherit; color: var(--gold-dark); cursor: pointer; }
+.lblink { border: 0; background: none; padding: 4px 0 0; font-family: inherit; font-weight: 700; font-size: 14px; color: var(--gold-dark); cursor: pointer; }
 
 /* Beat the Clock in a workout: the clock as a 4th number in the top bar, pause, TIME! and the cleared pop-up */
 .scorebar.c4 > div { flex: 1; }
