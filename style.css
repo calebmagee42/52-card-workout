@@ -15,7 +15,7 @@ body {
 }
 main { max-width: 480px; margin: 0 auto; }
 h1 { font: 700 34px/1.1 Georgia, "Times New Roman", serif; margin: 6px 0 4px; }
-h2 { font-size: 19px; margin: 0 0 10px; }
+h2 { font: 700 20px/1.2 Georgia, "Times New Roman", serif; margin: 0 0 10px; }
 .top { padding: 18px 0 8px; }
 .suits { font-size: 22px; letter-spacing: 8px; }
 .muted { color: var(--muted); }
@@ -72,7 +72,7 @@ h2 { font-size: 19px; margin: 0 0 10px; }
 }
 .card .pill.long { font-size: 4.2cqw; }
 .email { width: 100%; font: inherit; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
-h2.label { font-size: 15px; text-transform: uppercase; letter-spacing: 2px; color: var(--muted); margin: 14px 2px 4px; }
+h2.label { font: 700 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; text-transform: uppercase; letter-spacing: 2px; color: var(--muted); margin: 14px 2px 4px; }
 .mode { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; background: var(--panel); color: var(--ink);
   border: 1px solid var(--line); border-radius: 18px; padding: 12px; margin: 10px 0; font: inherit; cursor: pointer; }
 .mode img { width: 64px; aspect-ratio: 600 / 840; border-radius: 6px; flex: none; }
@@ -385,7 +385,7 @@ html.nomotion #app * { animation: none !important; transition: none !important; 
 /* ---------- Shuffled screen: Mode plate header, mode highlights, quick settings, Adjust settings ---------- */
 .shead { display: flex; align-items: center; justify-content: space-between; padding-top: 14px; }
 .shead small { display: block; font: 700 11px system-ui, sans-serif; letter-spacing: 4px; text-transform: uppercase; color: var(--gold); }
-.shead h1 { margin: 4px 0 2px; font-size: 38px; }
+.shead h1 { margin: 4px 0 2px; font-size: 34px; }
 .shead p { margin: 0; color: var(--on-felt-muted); font-style: italic; }
 .sfan { position: relative; flex: none; width: 86px; height: 70px; margin-right: 28px; }
 .sfan span { position: absolute; left: 25px; top: 4px; width: 36px; height: 52px; border-radius: 5px; background: var(--panel); border: 1px solid var(--gold);
@@ -424,7 +424,7 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .accbody { padding: 0 0 8px; }
 .accbody > * + * { border-top: 1px solid var(--line); }
 .wsrow { padding: 10px 0; }
-.wsrow > b { display: block; font-weight: 600; }
+.wsrow > b { display: block; font-weight: 400; }
 .wsrow > b small { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 4px; }
 .wsrow .seg { margin: 6px 0 0; }
 .seg.seg6 { grid-template-columns: repeat(6, 1fr); }
@@ -560,7 +560,7 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .row .fzplate.p-ti small, .row .fzplate.p-bo small, .row .fzplate.p-gx small, .row .fzplate.p-dm small, .row .fzplate.p-br small { letter-spacing: 0; }
 
 /* Shuffled screen: the Modifiers panel (Fatigue and Beat the Clock), and the bold serif panel titles */
-.ttl, .adjust b { display: block; font: 700 20px Georgia, 'Times New Roman', serif; color: var(--ink); }
+.ttl, .acc .ttl, .adjust b { display: block; font: 700 20px Georgia, 'Times New Roman', serif; color: var(--ink); }
 .ttlsub { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
 .mods .acc { border-top: 0; padding: 0; }
 .mods .acc.open { padding-bottom: 8px; }
