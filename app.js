@@ -350,8 +350,8 @@ function finishGame(g) {
   if (g.pyr) {
     const P_ = g.pyr;
     result.pyr = { kind: P_.kind, size: P_.size, deck: P_.deck, peaks: P_.peaks };
-    // Clean climb: at least 3 peaks, every one finished with no skips.
-    result.clean = P_.peaks.length >= 3 && g.deck.length === 0 && P_.peaks.every(pyrClean);
+    // Clean climb: at least 3 peaks (or the Monster peak), every one finished with no skips.
+    result.clean = (P_.peaks.length >= 3 || P_.kind === 'monster') && g.deck.length === 0 && P_.peaks.every(pyrClean);
   }
   if (result.cards > 0) db.history.unshift(result);   // don't log a workout ended before any card
   // Keep every workout for career stats, but only the latest 50 keep their card-by-card log.
@@ -517,7 +517,8 @@ function pyrSkipLine(r) {
 // Every workout starts on Normal. Changes only last for that workout, unless they're saved as a named setup
 // (db.workoutSets, shown as quick settings). suits is a string of suit letters; skips -1 = unlimited; lb null = usual weight.
 const SUIT_SHORT = { U: 'Upper', C: 'Core', L: 'Lower', A: 'Arms', G: 'Legs' };
-const WS_NORMAL = { rest: 0, chime: true, auto: false, lb: null, wild: true, suits: Object.keys(SUITS).join(''), size: 'full', pct: 100, skips: -1 };
+// restAt is The Pyramid's: rest between peaks or between every card.
+const WS_NORMAL = { rest: 0, chime: true, auto: false, lb: null, wild: true, suits: Object.keys(SUITS).join(''), size: 'full', pct: 100, skips: -1, restAt: 'peaks' };
 const WS_KEYS = Object.keys(WS_NORMAL);
 const wsNorm = ws => { const o = Object.assign({}, WS_NORMAL); WS_KEYS.forEach(k => { if (ws && ws[k] !== undefined) o[k] = ws[k]; }); return o; };
 const wsSame = (a, b) => { a = wsNorm(a); b = wsNorm(b); return WS_KEYS.every(k => a[k] === b[k]); };
@@ -1449,8 +1450,9 @@ function setup() {
     ${render.btc ? sec('rest', 'Rest &amp; timers', `Rest off (Beat the Clock) · auto-start ${ws.auto ? 'on' : 'off'}`,
       `<div class="lockbanner"><span class="lbic">${CLOCK_ICON}</span><span><b>Rest timer is off</b><small>Beat the Clock is on. Turn it off in Modifiers to use a rest timer.</small><button class="lblink" id="go-mods">Go to Modifiers ›</button></span></div>`
       + tog('auto', 'Auto-start timed cards', 'Planks, wall sits and holds start when the card flips'))
-    : sec('rest', 'Rest &amp; timers', `${ws.rest ? `Rest ${ws.rest}s` : 'No rest'} · chime ${ws.chime ? 'on' : 'off'} · auto-start ${ws.auto ? 'on' : 'off'}`,
-      row(pyr ? 'Rest between peaks' : 'Rest between cards', seg('rest', [[0, 'Off'], [15, '15s'], [30, '30s'], [45, '45s'], [60, '60s'], [90, '90s']], 'seg6'), 'tap to skip')
+    : sec('rest', 'Rest &amp; timers', `${ws.rest ? `Rest ${ws.rest}s${pyr ? ` between ${ws.restAt}` : ''}` : 'No rest'} · chime ${ws.chime ? 'on' : 'off'} · auto-start ${ws.auto ? 'on' : 'off'}`,
+      row(pyr ? 'Rest timer' : 'Rest between cards', seg('rest', [[0, 'Off'], [15, '15s'], [30, '30s'], [45, '45s'], [60, '60s'], [90, '90s']], 'seg6'), 'tap to skip')
+      + (pyr && ws.rest ? row('Rest between', seg('restAt', [['peaks', 'Peaks'], ['cards', 'Cards']]), 'cards includes between peaks') : '')
       + tog('chime', 'Chime when rest ends', ws.rest ? '' : 'Turn on a rest timer to use this')
       + tog('auto', 'Auto-start timed cards', 'Planks, wall sits and holds start when the card flips'))}
     ${pyr ? `<div class="wsline">${tog('wild', 'Burpees', 'Full-body finisher at the top of a random peak (or the monster peak)')}</div>` : sec('deck', 'The deck', `${deckCount(ws)} cards · ${ws.suits.length} of 5 suits · wildcards ${ws.wild ? 'in' : 'out'}`,
@@ -1493,7 +1495,7 @@ function setup() {
     <div class="pyrprev${pyr.kind === 'monster' ? ' mon' : ''}">${prevPyr}</div>
     <p class="pyrsum"><b>${nCards} cards</b> · ${pyrSum}</p>
     <div class="pyrdeck"><span>Deck: <b>${pyr.deck === 'classic' ? 'The Classic' : 'The Deck'}</b> <small>(${pyr.deck === 'classic' ? 'reps = card number' : 'baseline reps'})</small></span><button class="lblink" id="pyr-deck">Change ›</button></div></section>` : '';
-  const qsum = pyr ? [pyrName(pyr), ws.wild ? 'burpees on' : 'no burpees', ws.rest ? `rest ${ws.rest}s` : 'no rest timer'].concat(ws.pct !== 100 ? [`${ws.pct}% reps`] : [],
+  const qsum = pyr ? [pyrName(pyr), ws.wild ? 'burpees on' : 'no burpees', ws.rest ? `rest ${ws.rest}s between ${ws.restAt}` : 'no rest timer'].concat(ws.pct !== 100 ? [`${ws.pct}% reps`] : [],
     [ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : `${ws.skips} skips`], ws.lb ? [`${showWt(ws.lb)} ${unitName()}`] : []).join(' · ') : wsSummary(ws);
   $app.innerHTML = `
     <header class="top shead"><div><small>${MODES[mode].name}</small><h1>Shuffled</h1><p>${pyr ? 'Climb to the peak.<br>Come back down.' : 'Cut the deck. Begin.'}</p></div>
@@ -1715,7 +1717,7 @@ function play() {
     const wasW2 = id === 'W2' && !isRepeat;
     discard(false); Timer.stop(); const n = g.log.length, t = completeCurrent(g);
     // Rest timer between cards (not after Double Down, which is just an instruction, and not after the last card).
-    if (ws.rest && !g.btc && !wasW2 && g.deck.length && !g.pyr) g.restUntil = Date.now() + ws.rest * 1000;
+    if (ws.rest && !g.btc && !wasW2 && g.deck.length && (!g.pyr || ws.restAt === 'cards')) g.restUntil = Date.now() + ws.rest * 1000;
     save();
     if (g.log.slice(n).some(l => l.bonus)) { Sfx.play('bonus'); Sfx.buzz('bonus', [60, 40, 90]); play.delay = 0.45; }
     toast(t); render(); fzLevelUp(g);
@@ -1875,8 +1877,8 @@ const Rest = { iv: null, stop() { clearInterval(Rest.iv); Rest.iv = null; } };
 function restView(g) {
   const ws = wsNorm(g.ws), total = ws.rest || 1;
   $app.innerHTML = `
-    ${scorebar(g, g.deck.length)}${fzRibbon(g)}
-    <div class="card restcard${g.fz ? ' fzcard' : ''}"><div class="rback" style="background-image:url('${backOf(g.mode, g)}')">
+    ${scorebar(g, g.deck.length)}${g.pyr ? pyrStrip(g) : fzRibbon(g)}
+    <div class="card restcard${g.fz || g.pyr ? ' fzcard' : ''}"><div class="rback" style="background-image:url('${backOf(g.mode, g)}')">
       <section class="restbox"><small>Rest</small>
       <div class="dial">${Timer.ring(150, 1, 8)}<b id="rest-n"></b></div>
       <p>Next card coming up</p></section></div></div>
