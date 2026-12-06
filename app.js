@@ -2068,7 +2068,7 @@ function results() {
   const bmath = l => l.id === 'BTC' && r.btc ? `<small class="bm">${Timer.fmt(r.btc.left)} left → ${esc(btcMath(r.btc, r.ws))}</small>` : '';
   $app.innerHTML = `
     <header class="top rhead"><img class="rback" src="${backOf(r.mode || 'deck', r)}" alt=""><h1>Workout Complete</h1>
-      <small class="rk">${esc([modeName(r)].concat(rtags).join(' · '))}</small>${lookOf(r) ? `<div class="fzwrap">${plateOf(r)}</div>` : ''}</header>
+      <small class="rk">${esc([modeName(r)].concat(rtags).join(' · '))}</small>${lookOf(r) ? `<div class="fzwrap">${plateOf(r)}</div>` : '<div class="rorn"><i></i><b>✦</b><i></i></div>'}</header>
     <section class="panel center">
       <div class="bigscore"><b>${r.points}</b><span>points</span></div>
       <div class="bigscore small"><b>${r.cards} / ${r.total || 52}</b><span>cards completed</span></div>

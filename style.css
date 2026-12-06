@@ -682,3 +682,7 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .fzplate { line-height: 1; }
 .fzplate small { line-height: 1; display: inline-block; position: relative; top: 1.5px; }
 .row .fzplate small { top: 1px; }
+.rhead .rorn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 70%; margin: 12px auto 4px; }
+.rhead .rorn i { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--gold)); }
+.rhead .rorn i:last-child { background: linear-gradient(90deg, var(--gold), transparent); }
+.rhead .rorn b { color: var(--gold); font-size: 14px; }
