@@ -56,6 +56,7 @@ const CLASSIC = {
 const MODES = {
   deck: { name: 'The Deck', blurb: 'Five suits of 10 different exercises. Reps scale to your weekly baseline test.' },
   classic: { name: 'The Classic', blurb: 'One move per suit. The number on the card is your reps. No baseline test needed.' },
+  pyramid: { name: 'The Pyramid', blurb: 'Climb up to the peak, then back down. Rest between rounds.' },
 };
 // The rules summary behind the Rules button on the Shuffled screen. Fixed text: it doesn't change with per-workout settings.
 const RULES = {
@@ -70,5 +71,13 @@ const RULES = {
     "Each card will feature the suit's applicable baseline exercise (push-up, sit-up, glute bridge, curl, squat).",
     "Reps = the card's number. No baseline needed.",
     'Scoring, skips and wildcards work the same as The Deck. The Finisher is 10 Burpees.',
+  ],
+  pyramid: [
+    'Build your Pyramid: pick 1 to 5 peaks and a peak size (7 to 10). Every peak is the same size.',
+    'Climb each peak from card 1 up to the top card, then back down to 1. One card per step.',
+    'Suited: you pick a suit for each peak. Mixed: every step is a random suit. Monster: one peak of 10 where every step is that card from all five suits.',
+    'Burpees wait at the top of one random peak. You find out which one when you get there.',
+    "Points = the card's number. No streak or clean bonuses. A skipped card is worth 0 and is gone.",
+    'Fatigue doubles the top card of every peak. Beat the Clock still earns its time bonus.',
   ],
 };

@@ -9,6 +9,8 @@ Bases are the hand-made cards/back-<mode>[-<look>].svg files; this script only a
   - Clean borders: one long CLEAN | DECK plate with the badge on top (on the band line for Beat the Clock borders).
   - Galaxy (secret): Blackout + 15 min + 125% reps, nebula back, ZENITH plate.
 Output names: <mode>-<look>-<pct>[-<min>].svg, look = plain, fz, cu, ti, pt, dm, br, bo; and <mode>-gx.svg.
+The Pyramid: the sandstone art (cards/back-pyramid.svg) is set inside each metal border; the clean plate reads
+CLEAN | CLIMB. Monster backs are the same with a gold capstone on the tip.
 """
 import os, re, random
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -116,6 +118,13 @@ def galaxy_base(s, mode):
              '<ellipse cx="300" cy="420" rx="420" ry="70" transform="rotate(-58 300 420)" fill="#c9b8ff" opacity=".22" filter="url(#gxmw)"/>'
              + ''.join(f'<rect x="22" y="22" width="556" height="796" fill="url(#gx{c})"/>' for c in 'abcd') + stars(260, 24, 24, 576, 816)
              + ''.join(sparkle(*a) for a in ((118, 170, 1.1), (470, 250, .8), (140, 690, .9), (500, 600, 1.2), (380, 130, .6), (230, 760, .6))) + '</g>')
+    if mode in ('pyramid', 'monster'):
+        s = s.replace('<rect x="22" y="22" width="556" height="796" rx="20" fill="#6b4423"/>', defs + field, 1)
+        s = s.replace('<rect x="40" y="40" width="520" height="760" rx="12" fill="url(#st)"/>', '<rect x="40" y="40" width="520" height="760" rx="12" fill="url(#st)" opacity=".22"/>')
+        s = s.replace('fill="#6b4423"', 'fill="#140a38"').replace('fill="#3e2714"', 'fill="#0b0626"')
+        ring = re.search(r'<path fill-rule="evenodd" d="([^"]+)" fill="url\(#cf\)"/>', s)
+        s = s.replace(ring.group(0), f'<path fill-rule="evenodd" d="{ring.group(1)}" fill="url(#gxring)"/><path fill-rule="evenodd" d="{ring.group(1)}" fill="url(#gxstp)"/>', 1)
+        return s.replace('>GAUNTLET<', '>ZENITH<')
     inner = '<rect x="22" y="22" width="556" height="796" rx="20" fill="#131316"/>' if mode == 'deck' else '<rect x="22" y="22" width="556" height="796" rx="20" fill="#0b0b0d"/>'
     assert inner in s, mode
     s = s.replace(inner, defs + field, 1)
@@ -131,9 +140,29 @@ def galaxy_base(s, mode):
 
 def strip_meta(s): return re.sub(r'<metadata>.*?</metadata>', '', s, flags=re.S)
 
+CREAM = '<rect width="600" height="840" rx="36" fill="#fbf7ec"/>'
+CAPSTONE = ('<path d="M300 150 L366 185 L234 185 Z" fill="url(#capg)" stroke="#fff3c4" stroke-width="2.5"/>'
+            '<path d="M300 150 L300 185 L234 185 Z" fill="#fff" opacity=".18"/>'
+            '<defs><linearGradient id="capg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1b8"/><stop offset=".5" stop-color="#e2b23f"/><stop offset="1" stop-color="#8a6416"/></linearGradient></defs>')
+
+def pyramid_base(rd, mode, look):
+    """The sandstone pyramid inside a metal border (borrowed from the Deck's metal backs). Monster adds the capstone."""
+    sand = rd('back-pyramid.svg')
+    art = re.search(r'<defs>.*?</defs>', sand, re.S).group(0) + sand[sand.index(CREAM) + len(CREAM):sand.rindex('</svg>')]
+    if mode == 'monster':
+        dot = '<circle cx="300" cy="320" r="9" fill="#e7c46a"/>'
+        art = art.replace(dot, dot + CAPSTONE, 1)
+    if not look: return sand[:sand.index(CREAM) + len(CREAM)].split('<defs>')[0] + CREAM + art + '</svg>'
+    metal = rd(f'back-deck-{look}.svg')
+    i = metal.index(CREAM) + len(CREAM); j = metal.index('<defs>', i)
+    return metal[:i] + art + metal[j:]
+
 def build(word='DECK', modes=MODES, src=CARDS, out=OUT, prefix=''):
     os.makedirs(out, exist_ok=True)
-    rd = lambda f: strip_meta(open(os.path.join(src, f)).read())
+    _rd = lambda f: strip_meta(open(os.path.join(src, f)).read())
+    def rd(f):
+        m = re.match(r'back-(pyramid|monster)(?:-([a-z]+))?\.svg$', f)
+        return pyramid_base(_rd, m.group(1), m.group(2)) if m else _rd(f)
     n_files = 0
     def put(name, svg):
         nonlocal n_files
@@ -151,4 +180,5 @@ def build(word='DECK', modes=MODES, src=CARDS, out=OUT, prefix=''):
     return n_files
 
 if __name__ == '__main__':
-    print(build(), 'card backs written to cards/backs/')
+    n = build() + build('CLIMB', ('pyramid', 'monster'))
+    print(n, 'card backs written to cards/backs/')

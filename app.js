@@ -90,7 +90,7 @@ function cardInfo(id, mode) {
   return { id, suit, n, name, pct, type, value: n };
 }
 // Card back shown on the shuffle screen, one per game mode.
-const CARD_BACKS = { deck: 'cards/back-deck.svg', classic: 'cards/back-classic.svg' };
+const CARD_BACKS = { deck: 'cards/back-deck.svg', classic: 'cards/back-classic.svg', pyramid: 'cards/back-pyramid.svg' };
 const MENU_BACK = 'cards/back-menu.svg';
 // Modifier and clean-deck card borders (cards/back-<mode>-<look>.svg). Fatigue = iron, Beat the Clock = copper, both = titanium
 // (GAUNTLET). A clean deck upgrades the border once the workout is over: Fatigue = Damascus, Beat the Clock = brass,
@@ -98,7 +98,7 @@ const MENU_BACK = 'cards/back-menu.svg';
 // Only a full 52-card deck counts as clean (no clean border or bonus for a Half or Quick deck). The secret Galaxy card
 // replaces Blackout when that workout was also at 15 min Beat the Clock and 125% reps.
 // h is a game or a saved hand: {fz, btc, clean}. clean is only known after the workout, so a game in play never has it.
-const fullDeck = h => !h.total || h.total === 52;
+const fullDeck = h => h.mode === 'pyramid' || !h.total || h.total === 52;   // the Pyramid has its own clean rule
 const pctOf = h => (h && h.ws && h.ws.pct) || 100;
 const btcMinOf = h => !h || !h.btc ? 0 : typeof h.btc === 'number' ? h.btc : h.btc.min;
 function lookOf(h) {
@@ -109,8 +109,9 @@ function lookOf(h) {
 }
 // The card back with its difficulty marks (cards/backs/, built by tools/make_backs.py): the rank badge shows the rep
 // intensity (1-3 chevrons for 75/100/125%), the inner band on Beat the Clock borders shows the minutes (45/30/15).
+// The Pyramid's backs are the sandstone pyramid in the same metals; a Monster peak adds a gold capstone.
 function backOf(mode, h) {
-  const m = CARD_BACKS[mode] ? mode : 'deck', look = lookOf(h);
+  const m = mode === 'pyramid' ? (h && h.pyr && h.pyr.kind === 'monster' ? 'monster' : 'pyramid') : CARD_BACKS[mode] ? mode : 'deck', look = lookOf(h);
   if (look === 'gx') return `cards/backs/${m}-gx.svg`;
   const pct = [75, 100, 125].includes(pctOf(h)) ? pctOf(h) : 100, min = btcMinOf(h);
   return `cards/backs/${m}-${look || 'plain'}-${pct}${['cu', 'ti', 'br', 'bo'].includes(look) ? '-' + ([15, 30, 45].includes(min) ? min : 15) : ''}.svg`;
@@ -119,7 +120,8 @@ function backOf(mode, h) {
 // Beat the Clock's minutes and time bonus, CLEAN for a clean deck.
 function plateOf(h, short) {
   const look = lookOf(h); if (!look) return '';
-  const f = h.fz, t = h.btc, lv = f ? `${short ? 'LVL' : 'PEAK LVL'} ${f.top || 0}` : '', min = t ? `${t.min} MIN` : '';
+  // The Pyramid's Fatigue has no levels (it only doubles the top cards), so its plates leave the level out.
+  const f = h.fz, t = h.btc, lv = f && h.mode !== 'pyramid' ? `${short ? 'LVL' : 'PEAK LVL'} ${f.top || 0}` : '', min = t ? `${t.min} MIN` : '';
   const pts = (f ? f.pts || 0 : 0) + (t ? t.bonus || 0 : 0), ptsTxt = `${pts >= 0 ? '+' : ''}${pts} PTS`;
   let [name, bits] = {
     fz: ['FATIGUE', short ? [lv] : [lv, ptsTxt]],
@@ -132,6 +134,7 @@ function plateOf(h, short) {
     gx: ['ZENITH', short ? ['CLEAN', min] : ['CLEAN', min, lv]],
   }[look];
   if (look !== 'fz' && !pts) bits = bits.filter(x => x !== ptsTxt);
+  bits = bits.filter(Boolean);
   return `<span class="fzplate p-${look}"><i></i>${name}${bits.length ? ` <small>· ${bits.join(' · ')}</small>` : ''}<i></i></span>`;
 }
 // Tags without Fatigue (it gets the nameplate instead).
@@ -172,12 +175,13 @@ function shuffle(a) {
   return a;
 }
 
-function newGame(mode, lb, ws, wsFrom, fatigue, btcMin) {
+function newGame(mode, lb, ws, wsFrom, fatigue, btcMin, pyr) {
   ws = wsNorm(ws);
-  const base = mode === 'classic' ? { lb } : Object.assign({}, currentBaseline());
+  const plan = mode === 'pyramid' ? buildPyramid(pyr, fatigue, ws.wild) : null;
+  const base = (plan ? pyr.deck : mode) === 'classic' ? { lb } : Object.assign({}, currentBaseline());
   if (ws.lb) base.lb = ws.lb;
-  const deck = buildDeck(ws);
-  return {
+  const deck = plan ? plan.deck : buildDeck(ws);
+  const g = {
     mode,
     started: new Date().toISOString(),
     baseline: base,
@@ -200,6 +204,10 @@ function newGame(mode, lb, ws, wsFrom, fatigue, btcMin) {
     // paused once (no time bonus), last-minute chime done, time ran out.
     btc: btcMin ? { min: btcMin, end: Date.now() + btcMin * 60000, paused: null, stopped: null, forfeit: false, chimed: false, out: false } : null,
   };
+  // The Pyramid: the climb in order (pm runs alongside deck: peak, column, card in the column), the peaks, and gate =
+  // the peak waiting on the between-peaks screen.
+  if (plan) { g.pm = plan.pm; g.pyr = { kind: pyr.kind, size: pyr.kind === 'monster' ? 10 : pyr.size, deck: pyr.deck, peaks: plan.peaks, gate: null }; }
+  return g;
 }
 
 // ---------- Beat the Clock (a per-workout switch on the Shuffled screen) ----------
@@ -242,6 +250,7 @@ function suitBonus(seq) {
 }
 
 function completeCurrent(g) {
+  if (g.pyr) return pyrComplete(g);
   const toasts = [];
   if (g.repeat) {
     // Repeat set after a last-card Double Down: scores the card's points again.
@@ -290,6 +299,7 @@ function checkClean(g, toasts) {
 }
 
 function skipCurrent(g) {
+  if (g.pyr) return pyrSkip(g);
   const toasts = [];
   if (g.repeat) { g.deck.shift(); g.repeat = null; g.log.push({ id: 'W2', pts: 0, note: 'Repeat set skipped' }); return toasts; }
   const id = g.deck.shift();
@@ -337,6 +347,12 @@ function finishGame(g) {
   if (btc) result.btc = btc;
   result.ask = askSave(g);
   result.clean = isClean(result); result.run = bestRunOf(result);
+  if (g.pyr) {
+    const P_ = g.pyr;
+    result.pyr = { kind: P_.kind, size: P_.size, deck: P_.deck, peaks: P_.peaks };
+    // Clean climb: at least 3 peaks, every one finished with no skips.
+    result.clean = P_.peaks.length >= 3 && g.deck.length === 0 && P_.peaks.every(pyrClean);
+  }
   if (result.cards > 0) db.history.unshift(result);   // don't log a workout ended before any card
   // Keep every workout for career stats, but only the latest 50 keep their card-by-card log.
   db.history.forEach((h, i) => { if (i >= 50 && h.log) { h.clean = isClean(h); h.run = bestRunOf(h); delete h.log; } });
@@ -344,6 +360,157 @@ function finishGame(g) {
   db.game = null; db.lastResult = result; save();
   if (result.cards > 0) Sfx.play(result.clean ? 'fanfareBig' : 'fanfare', 0.15);
   return result;
+}
+
+
+// ---------- The Pyramid (3rd game mode) ----------
+// Pick 1-5 peaks and one peak size (7-10). Each peak climbs 1..size, then back down to 1, one card per step.
+// Suited = a suit per peak, Mixed = a random suit every step, Monster = one peak of 10 where every step is that number
+// from all five suits. Points = the card's number (times the rep intensity); no streaks, bonuses or clean bonus; a skip
+// is 0 points and the card is gone. Fatigue only makes you do each top step twice. Burpees (the Finisher) wait at the
+// top of one random peak and stay hidden until you get there. Between peaks: a screen with the rest timer if it's on.
+const PYR_SUITS = Object.keys(SUITS);
+const PYR_DEF = { kind: 'suited', peaks: 3, size: 8, suits: ['U', 'G', 'U', 'C', 'L'], deck: 'deck' };
+function pyrNorm(p) {
+  p = Object.assign({}, PYR_DEF, p); p.suits = (p.suits || []).slice(0, 5);
+  while (p.suits.length < 5) p.suits.push(PYR_DEF.suits[p.suits.length]);
+  return p;
+}
+// Which card set the reps come from: The Pyramid uses The Deck's or The Classic's (its 'Deck' setting).
+const repsMode = g => g && g.mode === 'pyramid' ? (g.pyr && g.pyr.deck) || 'deck' : (g && g.mode) || 'deck';
+const pyrSteps = (n, fz) => { const a = []; for (let i = 1; i <= n; i++) a.push(i); if (fz) a.push(n); for (let i = n - 1; i >= 1; i--) a.push(i); return a; };
+const pyrCount = (p, fz, burp) => (p.kind === 'monster' ? 5 * (19 + (fz ? 1 : 0)) : p.peaks * (2 * p.size - 1 + (fz ? 1 : 0))) + (burp ? 1 : 0);
+const pyrClean = pk => pk.skips === 0 && pk.done === pk.n;
+// The whole climb in order. Each peak keeps its columns for the bars (a number per step, 'F' for the burpees) and,
+// for Mixed, each column's suit (cs).
+function buildPyramid(p, fz, burp) {
+  const mon = p.kind === 'monster', n = mon ? 1 : p.peaks, size = mon ? 10 : p.size, bp = burp ? Math.floor(Math.random() * n) : -1;
+  const deck = [], pm = [], peaks = [];
+  for (let pi = 0; pi < n; pi++) {
+    const suit = p.kind === 'suited' ? p.suits[pi] : null, cols = [], cs = [];
+    let firstTop = true;
+    pyrSteps(size, fz).forEach(v => {
+      const c = cols.length, top = v === size, extra = top && !firstTop;
+      const ids = mon ? shuffle(PYR_SUITS.map(x => x + v)) : [(suit || PYR_SUITS[Math.floor(Math.random() * 5)]) + v];
+      cols.push(v); cs.push(mon ? '' : ids[0][0]);
+      ids.forEach((id, k) => { deck.push(id); pm.push({ p: pi, c, k, x: extra ? 1 : 0 }); });
+      if (top && firstTop) {
+        firstTop = false;
+        if (pi === bp) { cols.push('F'); cs.push(''); deck.push('W1'); pm.push({ p: pi, c: cols.length - 1, k: 0, w: 1 }); }
+      }
+    });
+    peaks.push({ suit, cols, cs, burp: pi === bp, n: pm.filter(m => m.p === pi).length, done: 0, skips: 0, pts: 0, sk: [], last: -1 });
+  }
+  return { deck, pm, peaks };
+}
+function pyrComplete(g) {
+  const id = g.deck.shift(), m = g.pm.shift(), c = cardInfo(id, repsMode(g)), pk = g.pyr.peaks[m.p], pts = P(g, c.value);
+  g.points += pts; g.done.push(id); pk.done++; pk.pts += pts; pk.last = Math.max(pk.last, m.c);
+  if (m.x && g.fz) g.fz.pts += pts;   // Fatigue's points = the second time on each top step
+  g.log.push({ id, pts, note: m.x ? 'Top step again' : '', pk: m.p });
+  pyrNext(g, m.p);
+  return [];
+}
+function pyrSkip(g) {
+  const id = g.deck.shift(), m = g.pm.shift(), pk = g.pyr.peaks[m.p];
+  g.skips++; pk.skips++; pk.last = Math.max(pk.last, m.c); if (!pk.sk.includes(m.c)) pk.sk.push(m.c);
+  g.log.push({ id, pts: 0, note: 'Skipped', pk: m.p });
+  pyrNext(g, m.p);
+  return [];
+}
+// Finished a peak: hold the next one on the between-peaks screen (with the rest timer when it's on).
+function pyrNext(g, was) {
+  if (!g.pm.length || g.pm[0].p === was) return;
+  const ws = wsNorm(g.ws);
+  g.pyr.gate = g.pm[0].p; g.restUntil = ws.rest && !g.btc ? Date.now() + ws.rest * 1000 : 0;
+}
+// Names: "3 suited peaks · size 8", "1 mixed peak · size 7", "Monster peak".
+const pyrName = p => p.kind === 'monster' ? 'Monster peak' : `${p.peaks.length || p.peaks} ${p.kind} peak${(p.peaks.length || p.peaks) === 1 ? '' : 's'} · size ${p.size}`;
+const peakTitle = (pyr, i) => {
+  if (pyr.kind === 'monster') return 'Monster peak';
+  const pk = pyr.peaks[i];
+  return `Peak ${i + 1} · ${pk.suit ? `<span style="color:${SUITS[pk.suit].color}">${SUITS[pk.suit].symbol}</span> ${SUIT_SHORT[pk.suit]}` : 'Mixed'}`;
+};
+const MONSTER_BG = `linear-gradient(to top,${PYR_SUITS.map((x, i) => `${SUITS[x].color} ${i * 20}% ${(i + 1) * 20}%`).join(',')})`;
+const STAR_SVG = n => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12L9.41 8.44L12.00 1.00L14.59 8.44Z" fill="#B5432F"/><path d="M12 12L14.59 8.44L22.46 8.60L16.18 13.36Z" fill="#C99A1E"/><path d="M12 12L16.18 13.36L18.47 20.90L12.00 16.40Z" fill="#2E8B57"/><path d="M12 12L12.00 16.40L5.53 20.90L7.82 13.36Z" fill="#2F6DB5"/><path d="M12 12L7.82 13.36L1.54 8.60L9.41 8.44Z" fill="#6B4A8A"/></svg>`;
+// One peak's bars. o.cur = the step you're on (play), o.flame = show the burpee column, o.after = finished workout
+// (skipped steps are outlined, steps never reached stay grey).
+function pkBars(pyr, pk, h, o = {}) {
+  const colBg = i => pyr.kind === 'monster' ? MONSTER_BG : SUITS[pk.suit || pk.cs[i] || 'U'].color;
+  return pk.cols.map((v, i) => {
+    const f = v === 'F';
+    if (f && !o.flame) return '';
+    const ht = f ? h : Math.max(3, Math.round(v / pyr.size * h));
+    if (f) return `<i class="f" style="height:${ht}px${o.cur != null && i > o.cur ? ';opacity:.55' : ''}"></i>`;
+    let st;
+    if (o.cur != null) st = i < o.cur ? `background:${colBg(i)}` : i === o.cur ? 'background:var(--gold)' : 'background:#d9d0bd';
+    else if (o.after && i > pk.last) st = 'background:#d9d0bd';
+    else if (o.after && pk.sk.includes(i)) st = `background:transparent;box-shadow:inset 0 0 0 1.5px ${pyr.kind === 'monster' ? 'var(--gold-dark)' : colBg(i)}`;
+    else st = `background:${colBg(i)}`;
+    return `<i style="height:${ht}px;${st}"></i>`;
+  }).join('');
+}
+// The climb strip above the card: which peak, which step, and the mini bars with the current step in gold.
+function pyrStrip(g) {
+  const P_ = g.pyr, m = g.pm[0]; if (!m) return '';
+  const pk = P_.peaks[m.p], size = P_.size, topC = pk.cols.indexOf(size), v = pk.cols[m.c], next = pk.cols[m.c + 1];
+  const flame = P_.kind === 'monster' || (pk.burp && m.c >= topC);   // the surprise: no flame until that peak's top step
+  let sub, hot = false;
+  if (m.w) { sub = 'Burpees 🔥 · then head down'; hot = true; }
+  else if (v === size && next === 'F') { sub = 'Top step · burpees next 🔥'; hot = true; }
+  else if (v === size) sub = m.x ? 'Top step · one more time' : 'Top step';
+  else sub = `Step ${v} of ${size} · ${m.c < topC ? 'climbing ↑' : 'heading down ↓'}`;
+  const title = P_.kind === 'monster' ? `Monster peak${m.w ? '' : ` · <small>card ${m.k + 1} of 5</small>`}` : peakTitle(P_, m.p).replace(/^Peak (\d+)/, `Peak $1 of ${P_.peaks.length}`);
+  return `<div class="pyr"><div class="t"><b>${title}</b><small class="${hot ? 'hot' : ''}">${sub}</small></div><div class="m${pk.cols.length > 15 ? ' wide' : ''}">${pkBars(P_, pk, 38, { cur: m.c, flame })}</div></div>`;
+}
+// Between peaks: the peak just climbed, the next one, rest if it's on (it starts the next peak by itself), Start peak.
+function peakView(g) {
+  const P_ = g.pyr, i = P_.gate, pk = P_.peaks[i], N = P_.peaks.length, ws = wsNorm(g.ws);
+  const nm = q => q.suit ? `${SUITS[q.suit].symbol} ${SUIT_SHORT[q.suit]}` : 'Mixed';
+  const resting = g.restUntil && g.restUntil > Date.now();
+  $app.innerHTML = `
+    ${g.btc ? scorebar(g, g.deck.length) : ''}
+    <section class="pkgate"><small>Peak ${i} climbed</small><h1>Peak ${i + 1} of ${N}</h1>
+      <p>${pk.suit ? SUIT_SHORT[pk.suit] : 'Mixed'} · size ${P_.size} · ${pk.n} cards</p>
+      <div class="pgtile">${pk.suit ? `<b style="color:${SUITS[pk.suit].color}">${SUITS[pk.suit].symbol}</b>` : STAR_SVG(84)}</div>
+      <div class="pgchips">${P_.peaks.map((q, j) => `<span class="${j < i ? 'done' : j === i ? 'next' : ''}">${nm(q)}${j < i ? ' ✓' : ''}</span>`).join('')}</div>
+      ${resting ? '<div class="pgrest"><small>Rest</small><b id="pg-n"></b></div>' : ''}
+      <p class="pgpts">${n0(g.points)} pts · ${g.done.length} of ${g.total} cards</p></section>
+    <div class="actions"><button class="btn primary big" id="pg-go">Start peak ${i + 1}</button><button class="btn ghost" id="end">End workout</button></div>
+    <div id="modal"></div>`;
+  const start = () => { Rest.stop(); P_.gate = null; g.restUntil = 0; save(); render(); };
+  if (resting) {
+    const tick = () => {
+      const ms = g.restUntil - Date.now(), n = document.getElementById('pg-n');
+      if (!n) return Rest.stop();
+      if (ms <= 0) { if (ws.chime) { Sfx.play('rest'); Sfx.buzz('zero', [150, 80, 150]); play.delay = 0.5; } return start(); }
+      n.textContent = Timer.fmt(Math.ceil(ms / 1000));
+    };
+    Rest.stop(); Rest.iv = setInterval(tick, 200); tick();
+  }
+  if (g.btc) Clock.start(g);
+  document.getElementById('pg-go').onclick = () => { if (!dealing) start(); };
+  document.getElementById('end').onclick = () => {
+    document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
+      <h2>End workout?</h2><p>Your last card already counted.</p>
+      <button class="btn primary" id="yes">End workout</button>
+      <button class="btn ghost" id="keep">Keep going</button></div></div>`;
+    document.getElementById('yes').onclick = () => { Rest.stop(); finishGame(g); go('results'); };
+    document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };
+  };
+}
+// Results: one row per peak with its bars, clean or skipped, and its points.
+function pyrPanel(r) {
+  const P_ = r.pyr;
+  return `<section class="panel"><h2>Peak by peak</h2>${P_.peaks.map((pk, i) => `<div class="pyrow"><div class="pk">${pkBars(P_, pk, 40, { after: true, flame: pk.burp })}</div>
+    <div class="t"><b>${peakTitle(P_, i)}</b><small>${pyrClean(pk) ? '<span class="ok">✓ Clean</span> · ' : ''}${pk.done} of ${pk.n}${pk.skips ? ` · ${pk.skips} skipped` : ''}${pk.burp ? ' 🔥' : ''}</small></div><em>${pk.pts}</em></div>`).join('')}</section>`;
+}
+// "2 skips (both on Peak 3)".
+function pyrSkipLine(r) {
+  const on = r.pyr.peaks.map((pk, i) => pk.skips ? i + 1 : 0).filter(Boolean), n = r.skips;
+  if (!n) return '';
+  const where = r.pyr.kind === 'monster' ? '' : on.length === 1 ? ` (${n === 1 ? 'on' : n === 2 ? 'both on' : 'all on'} Peak ${on[0]})` : ` (Peaks ${on.slice(0, -1).join(', ')} and ${on[on.length - 1]})`;
+  return `${n} skip${n > 1 ? 's' : ''}${where}`;
 }
 
 // ---------- Per-workout settings ("Adjust settings" on the Shuffled screen) ----------
@@ -415,6 +582,10 @@ function deleteWsSet(id) {
 // Highlights for one game mode, shown next to the card back before a workout.
 function modeStats(mode) {
   const h = db.history.filter(x => (x.mode || 'deck') === mode);
+  if (mode === 'pyramid') {
+    const pks = h.flatMap(x => x.pyr ? x.pyr.peaks : []);
+    return { best: h.reduce((m, x) => Math.max(m, x.points), 0), peak: pks.reduce((m, p) => Math.max(m, p.pts), 0), climbed: pks.filter(p => p.done + p.skips >= p.n && p.done).length, played: h.length };
+  }
   return { best: h.reduce((m, x) => Math.max(m, x.points), 0), combo: h.reduce((m, x) => Math.max(m, bestRunOf(x)), 0), clean: h.filter(isClean).length, played: h.length };
 }
 
@@ -433,7 +604,7 @@ const suitDots = () => Object.values(SUITS).map(s => `<span style="color:${s.col
 function render() {
   if (render.lock) { render.later = true; return; }   // a transition owns the screen; redraw when it's done
   const view = render.view || (db.game ? 'play' : 'menu');
-  ({ menu, flip, mydeck, settings, home, classic, baseline, setup, play, results, history, hand })[view]();
+  ({ menu, flip, mydeck, settings, home, classic, pyramid, baseline, setup, play, results, history, hand })[view]();
   window.scrollTo(0, 0);
   Awake.set(view === 'play' && pref().awake);
 }
@@ -517,7 +688,7 @@ function flip() {
   $app.innerHTML = `
     <header class="top">${backTo('menu', 'Menu')}<div class="fliphead"><small>Choose your game</small><h1>Flip</h1><i></i><p>Pick a mode. Shuffle up.</p></div></header>
     <h2 class="label">Game modes</h2>
-    ${Object.entries(MODES).map(([k, m]) => `<button class="mode" data-go="${k === 'deck' ? 'home' : 'classic'}">
+    ${Object.entries(MODES).map(([k, m]) => `<button class="mode" data-go="${k === 'deck' ? 'home' : k}">
       <img src="${CARD_BACKS[k]}" alt="">
       <span><b>${m.name}</b><small>${m.blurb}</small></span><i>›</i></button>`).join('')}
     <div class="mode soon"><span class="soonback">+</span><span><b>More modes</b><small>Coming later</small></span></div>`;
@@ -539,7 +710,7 @@ function career() {
     if (!c.since || x.date < c.since) c.since = x.date;
   });
   const fav = Object.entries(c.modes).sort((p, q) => q[1] - p[1])[0];
-  c.fav = fav ? (fav[0] === 'classic' ? 'Classic' : 'Deck') : '—';
+  c.fav = fav ? ({ classic: 'Classic', pyramid: 'Pyramid' }[fav[0]] || 'Deck') : '—';
   // Last three months, oldest first, including months with no workouts.
   // Last three months since the player started (first workout or baseline). Until this month has a workout,
   // the three months end with last month.
@@ -1142,7 +1313,7 @@ async function setupToFlip(mode) {
     fl = cardFlyer(img); img.style.visibility = 'hidden';
     await Promise.all([...$app.children].map(e => anim(e, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 220 })));
     go('flip');
-    const row = $app.querySelector(`.mode[data-go="${mode === 'classic' ? 'classic' : 'home'}"]`), fp = [...$app.querySelectorAll('.top,.label,.mode')];
+    const row = $app.querySelector(`.mode[data-go="${mode === 'deck' ? 'home' : mode}"]`), fp = [...$app.querySelectorAll('.top,.label,.mode')];
     if (!row) throw 0;
     const ri = row.querySelector('img'), t = cardBox(ri);
     fp.forEach(e => e.style.opacity = 0); ri.style.visibility = 'hidden';
@@ -1222,9 +1393,13 @@ function home() {
   if (!currentBaseline()) { render.baseFrom = 'flip'; render.view = 'baseline'; return baseline(); }
   startSetup('deck');
 }
+function pyramid() {
+  if (!db.classicLb) db.classicLb = (currentBaseline() || {}).lb || 20;
+  startSetup('pyramid');
+}
 
 // Where the baseline test's Back goes: back where it was opened from (Shuffled, MyDeck, the menu or the mode list).
-const baseBack = () => { const f = render.baseFrom; return f === 'setup' ? (currentBaseline() ? 'home' : 'flip') : ['mydeck', 'menu'].includes(f) ? f : 'flip'; };
+const baseBack = () => { const f = render.baseFrom; return f === 'pyramid' ? 'setup' : f === 'setup' ? (currentBaseline() ? 'home' : 'flip') : ['mydeck', 'menu'].includes(f) ? f : 'flip'; };
 function baseline() {
   const b = currentBaseline() || {};
   $app.innerHTML = `
@@ -1243,19 +1418,24 @@ function baseline() {
     const nb = { date: new Date().toISOString() };
     for (const f of BASELINE_FIELDS) nb[f.key] = f.key === 'lb' ? Math.max(1, readWt(fd.get('lb'))) : Math.max(1, Math.round(+fd.get(f.key)));
     db.baselines.push(nb); save();
-    toast(['Baseline saved']); go(['mydeck', 'menu'].includes(render.baseFrom) ? render.baseFrom : 'home');
+    toast(['Baseline saved']); go(render.baseFrom === 'pyramid' ? 'setup' : ['mydeck', 'menu'].includes(render.baseFrom) ? render.baseFrom : 'home');
   };
 }
 
 // The Shuffled screen: this mode's highlights, quick settings (Normal + saved setups), optional Adjust settings, Begin.
 // The deck is dealt when Begin is tapped, so changing settings here costs nothing.
 function startSetup(mode) {
+  if (mode === 'pyramid') render.pyr = pyrNorm(db.pyrLast || { deck: currentBaseline() ? 'deck' : 'classic' });
   render.mode = mode; render.ws = wsNorm(); render.fz = false; render.btc = 0; render.modOpen = false; render.wsFrom = null; render.wsOpen = false; render.wsSec = 'rest';
   go('setup');
 }
 function setup() {
   const mode = render.mode || 'deck', ws = render.ws = wsNorm(render.ws), st = modeStats(mode), open = render.wsOpen;
-  const defLb = mode === 'classic' ? db.classicLb : (currentBaseline() || {}).lb;
+  // The Pyramid always uses every suit and builds its own climb, so suits and deck size don't apply.
+  const pyr = mode === 'pyramid' ? (render.pyr = pyrNorm(render.pyr)) : null, lbm = pyr ? pyr.deck : mode;
+  if (pyr) { ws.suits = WS_NORMAL.suits; ws.size = 'full'; }
+  const nCards = pyr ? pyrCount(pyr, render.fz, ws.wild) : deckCount(ws);
+  const defLb = lbm === 'classic' ? db.classicLb : (currentBaseline() || {}).lb;
   const from = render.wsFrom && wsSet(render.wsFrom);
   const custom = from ? !wsSame(ws, from.ws) : !wsSame(ws, WS_NORMAL);
   const chip = (id, name, on) => `<button class="${on ? 'on' : ''}" data-qs="${id}">${esc(name)}</button>`;
@@ -1270,15 +1450,17 @@ function setup() {
       `<div class="lockbanner"><span class="lbic">${CLOCK_ICON}</span><span><b>Rest timer is off</b><small>Beat the Clock is on. Turn it off in Modifiers to use a rest timer.</small><button class="lblink" id="go-mods">Go to Modifiers ›</button></span></div>`
       + tog('auto', 'Auto-start timed cards', 'Planks, wall sits and holds start when the card flips'))
     : sec('rest', 'Rest &amp; timers', `${ws.rest ? `Rest ${ws.rest}s` : 'No rest'} · chime ${ws.chime ? 'on' : 'off'} · auto-start ${ws.auto ? 'on' : 'off'}`,
-      row('Rest between cards', seg('rest', [[0, 'Off'], [15, '15s'], [30, '30s'], [45, '45s'], [60, '60s'], [90, '90s']], 'seg6'), 'tap to skip')
+      row(pyr ? 'Rest between peaks' : 'Rest between cards', seg('rest', [[0, 'Off'], [15, '15s'], [30, '30s'], [45, '45s'], [60, '60s'], [90, '90s']], 'seg6'), 'tap to skip')
       + tog('chime', 'Chime when rest ends', ws.rest ? '' : 'Turn on a rest timer to use this')
       + tog('auto', 'Auto-start timed cards', 'Planks, wall sits and holds start when the card flips'))}
-    ${sec('deck', 'The deck', `${deckCount(ws)} cards · ${ws.suits.length} of 5 suits · wildcards ${ws.wild ? 'in' : 'out'}`,
+    ${pyr ? `<div class="wsline">${tog('wild', 'Burpees', 'Full-body finisher at the top of a random peak (or the monster peak)')}</div>` : sec('deck', 'The deck', `${deckCount(ws)} cards · ${ws.suits.length} of 5 suits · wildcards ${ws.wild ? 'in' : 'out'}`,
       row('Suits in play', `<div class="wchips">${Object.keys(SUITS).map(x => `<button class="${ws.suits.includes(x) ? '' : 'off'}" style="color:${SUITS[x].color}" data-wsuit="${x}">${SUITS[x].symbol}<small>${SUIT_SHORT[x]}</small></button>`).join('')}</div>`, `${ws.suits.length} of 5`)
       + row('Deck size', seg('size', [['full', `Full ${deckCount(ws, 'full')}`], ['half', `Half ${deckCount(ws, 'half')}`], ['quick', `Quick ${deckCount(ws, 'quick')}`]], 'seg3'))
       + tog('wild', 'Wildcards', 'Finisher and Double Down'))}
     ${sec('challenge', 'Challenge', `${showWt(lbNow || 0)} ${unitName()} · ${ws.pct}% reps · ${ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : ws.skips + ' skips'}`,
-      `<div class="switch static"><span>Dumbbell weight<small>${ws.lb ? `Usually ${showWt(defLb)} ${unitName()}` : mode === 'classic' ? 'The weight you picked for this workout' : 'Your baseline weight'}</small></span>
+      (pyr ? row('Deck', `<div class="seg"><button class="${pyr.deck === 'deck' ? 'on' : ''}" data-pyr="deck" data-val="deck">The Deck</button><button class="${pyr.deck === 'classic' ? 'on' : ''}" data-pyr="deck" data-val="classic">The Classic</button></div>
+        <p class="muted small pyrnote">The Deck: 10 exercises per suit, reps from your baseline. The Classic: one move per suit, reps = card number.</p>`, 'sets how reps work') : '')
+      + `<div class="switch static"><span>Dumbbell weight<small>${ws.lb ? `Usually ${showWt(defLb)} ${unitName()}` : lbm === 'classic' ? 'The weight you picked for this workout' : 'Your baseline weight'}</small></span>
         <div class="wstep"><button data-wstep="-1" aria-label="Lighter">−</button><b>${showWt(lbNow || 0)} ${unitName()}</b><button data-wstep="1" aria-label="Heavier">+</button></div></div>`
       + row('Rep intensity', seg('pct', [[75, '75%'], [100, '100%'], [125, '125%']], 'seg3'), 'points scale too')
       + row('Skip limit', seg('skips', [[-1, 'Unlimited'], [3, '3'], [0, 'None']], 'seg3')))}
@@ -1288,38 +1470,66 @@ function setup() {
   const em = '<em>+PTS</em>', mul = btcMult(ws);
   const modSum = [render.fz ? 'Fatigue on' : '', render.btc ? `BtC ${render.btc} min` : ''].filter(Boolean).join(' · ') || 'Fatigue and Beat the Clock are off';
   const modsPanel = `<section class="panel mods"><button class="acc${render.modOpen ? ' open' : ''}" id="mods-acc"><span><b class="ttl">Modifiers</b><small class="ttlsub">${modSum}</small></span><i>›</i></button>
-    ${render.modOpen ? `<label class="switch"><span><b>Fatigue ${em}</b><small>Every 5 cards: ${mode === 'classic' ? '+1 rep' : 'reps +10%'} and +1 point per card</small></span><input type="checkbox" data-fz="1"${render.fz ? ' checked' : ''}><i></i></label>
-    <label class="switch"><span><b>Beat the Clock ${em}</b><small>Clear the deck before time runs out. Rest timer is off.</small></span><input type="checkbox" data-btc="1"${render.btc ? ' checked' : ''}><i></i></label>
+    ${render.modOpen ? `<label class="switch"><span><b>Fatigue ${em}</b><small>${pyr ? 'Do the top card of every peak twice' : `Every 5 cards: ${mode === 'classic' ? '+1 rep' : 'reps +10%'} and +1 point per card`}</small></span><input type="checkbox" data-fz="1"${render.fz ? ' checked' : ''}><i></i></label>
+    <label class="switch"><span><b>Beat the Clock ${em}</b><small>${pyr ? 'Finish the climb' : 'Clear the deck'} before time runs out. Rest timer is off.</small></span><input type="checkbox" data-btc="1"${render.btc ? ' checked' : ''}><i></i></label>
     ${render.btc ? `<div class="seg seg3">${[15, 30, 45].map(m => `<button class="${render.btc === m ? 'on' : ''}" data-btcmin="${m}">${m} min</button>`).join('')}</div>
     <p class="btcnote">Each full minute left: <b>+${BTC_RATE[render.btc]} pt${BTC_RATE[render.btc] === 1 ? '' : 's'}</b>${mul.parts.length ? ` × ${mul.parts.join(' × ')}` : ''}</p>` : ''}` : ''}</section>`;
+  const pseg = (k, opts, cls = '') => `<div class="seg ${cls}">${opts.map(([v, l]) => `<button class="${pyr[k] === v ? 'on' : ''}" data-pyr="${k}" data-val="${v}">${l}</button>`).join('')}</div>`;
+  const nPk = pyr && (pyr.kind === 'monster' ? 1 : pyr.peaks), perPk = pyr && (pyr.kind === 'monster' ? 95 : 2 * pyr.size - 1) + (render.fz ? (pyr.kind === 'monster' ? 5 : 1) : 0);
+  const prevPyr = pyr && (() => { const plan = { kind: pyr.kind, size: pyr.kind === 'monster' ? 10 : pyr.size };   // a preview: steps only, no burpees (they're a surprise)
+    const peaks = Array.from({ length: nPk }, (_, i) => ({ suit: pyr.kind === 'suited' ? pyr.suits[i] : null, cols: pyrSteps(plan.size, false), cs: pyrSteps(plan.size, false).map((_, j) => PYR_SUITS[(i * 2 + j * 3) % 5]), sk: [] }));
+    if (pyr.kind === 'monster' && ws.wild) peaks[0].cols.splice(10, 0, 'F');
+    return peaks.map(pk => `<div class="pk">${pkBars(plan, pk, nPk > 3 ? 40 : 56, { flame: pyr.kind === 'monster' })}</div>`).join(''); })();
+  const pyrSum = pyr && (pyr.kind === 'monster'
+    ? (render.fz ? `Fatigue on: all five 10s twice${ws.wild ? ', burpees in between' : ''}` : ws.wild ? 'burpees at the top before you head down' : 'no burpees')
+    : `${nPk} peak${nPk === 1 ? '' : 's'} of ${perPk} · ${ws.wild ? `burpees at the top of ${nPk === 1 ? 'the peak' : 'a random peak'}` : 'no burpees'}`);
+  const buildPanel = pyr ? `<section class="panel pyrbuild"><b class="ttl">Build your Pyramid</b>
+    ${pseg('kind', [['suited', 'Suited'], ['mixed', 'Mixed'], ['monster', 'Monster']], 'seg3')}
+    ${pyr.kind !== 'monster' ? row('Peaks', pseg('peaks', [1, 2, 3, 4, 5].map(n => [n, n]), 'seg5')) : ''}
+    ${pyr.kind === 'suited' ? Array.from({ length: pyr.peaks }, (_, i) => `<div class="pkrow"><b>Peak ${i + 1}</b><div class="wchips">${PYR_SUITS.map(x => `<button class="${pyr.suits[i] === x ? 'on' : ''}" style="color:${SUITS[x].color}" data-pyrsuit="${i}" data-val="${x}">${SUITS[x].symbol}<small>${SUIT_SHORT[x]}</small></button>`).join('')}</div></div>`).join('') : ''}
+    ${pyr.kind === 'mixed' ? '<p class="muted small pyrnote">Every step draws a card from a random suit.</p>' : ''}
+    ${pyr.kind === 'monster' ? '<p class="muted small pyrnote">One peak of 10. Every step is that level from all five suits, shuffled. Burpees at the top before you head down.</p>' : ''}
+    ${pyr.kind !== 'monster' ? row('Peak size', pseg('size', [7, 8, 9, 10].map(n => [n, n]), ''), 'same for every peak') : ''}
+    <div class="pyrprev${pyr.kind === 'monster' ? ' mon' : ''}">${prevPyr}</div>
+    <p class="pyrsum"><b>${nCards} cards</b> · ${pyrSum}</p>
+    <div class="pyrdeck"><span>Deck: <b>${pyr.deck === 'classic' ? 'The Classic' : 'The Deck'}</b> <small>(${pyr.deck === 'classic' ? 'reps = card number' : 'baseline reps'})</small></span><button class="lblink" id="pyr-deck">Change ›</button></div></section>` : '';
+  const qsum = pyr ? [pyrName(pyr), ws.wild ? 'burpees on' : 'no burpees', ws.rest ? `rest ${ws.rest}s` : 'no rest timer'].concat(ws.pct !== 100 ? [`${ws.pct}% reps`] : [],
+    [ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : `${ws.skips} skips`], ws.lb ? [`${showWt(ws.lb)} ${unitName()}`] : []).join(' · ') : wsSummary(ws);
   $app.innerHTML = `
-    <header class="top shead"><div><small>${MODES[mode].name}</small><h1>Shuffled</h1><p>Cut the deck. Begin.</p></div>
+    <header class="top shead"><div><small>${MODES[mode].name}</small><h1>Shuffled</h1><p>${pyr ? 'Climb to the peak.<br>Come back down.' : 'Cut the deck. Begin.'}</p></div>
       <div class="scol"><div class="sfan" aria-hidden="true"><span style="color:${SUITS.U.color}">${SUITS.U.symbol}</span><span style="color:${SUITS.A.color}">${SUITS.A.symbol}</span><span style="color:${SUITS.G.color}">${SUITS.G.symbol}</span></div>
       <button class="rulesbtn" id="rules">${RULES_ICON}Rules</button></div></header>
     ${mode === 'deck' && pref().reminder && retestDue() ? `<button class="duebar" data-go="baseline"><span>Your baseline is ${daysSince(currentBaseline().date)} days old.</span><b>Retest ›</b></button>` : ''}
-    <section class="panel hlwrap"><div class="hlcard"><img src="${backOf(mode, { fz: render.fz, btc: render.btc, ws })}" alt="Card back"><p class="muted small">${deckCount(ws)} cards ready</p></div>
-      <div class="hlside"><div class="wslbl">Your ${mode === 'classic' ? 'Classic' : 'Deck'} stats</div><div class="hlgrid">
-        <div><small>Best score</small><b>${n0(st.best)}</b></div><div><small>Best combo</small><b>${st.combo}</b></div>
-        <div><small>Clean decks</small><b>${st.clean}</b></div><div><small>Times played</small><b>${st.played}</b></div></div></div></section>
+    <section class="panel hlwrap"><div class="hlcard"><img src="${backOf(mode, { fz: render.fz, btc: render.btc, ws, pyr })}" alt="Card back"><p class="muted small">${nCards} cards ready</p></div>
+      <div class="hlside"><div class="wslbl">Your ${{ classic: 'Classic', pyramid: 'Pyramid' }[mode] || 'Deck'} stats</div><div class="hlgrid">
+        ${pyr ? `<div><small>Best score</small><b>${n0(st.best)}</b></div><div><small>Best peak</small><b>${st.peak}</b></div>
+        <div><small>Peaks climbed</small><b>${st.climbed}</b></div><div><small>Times played</small><b>${st.played}</b></div>`
+        : `<div><small>Best score</small><b>${n0(st.best)}</b></div><div><small>Best combo</small><b>${st.combo}</b></div>
+        <div><small>Clean decks</small><b>${st.clean}</b></div><div><small>Times played</small><b>${st.played}</b></div>`}</div></div></section>
+    ${buildPanel}
     ${modsPanel}
     <section class="panel"><b class="ttl">Quick Settings</b>
       <div class="qs">${chip('normal', 'Normal', !from && !custom)}${wsSets().map(x => chip(x.id, x.name, from && from.id === x.id && !custom)).join('')}${custom ? '<button class="on cus" data-qs="custom">Custom</button>' : ''}</div>
-      ${open ? '' : `<p class="muted small qsum">${esc(wsSummary(ws))}</p>`}
+      ${open ? '' : `<p class="muted small qsum">${esc(qsum)}</p>`}
       ${wsSets().length && !open ? '<p class="muted small qhint">Press and hold a saved setup to rename or delete it.</p>' : ''}
       <div class="wtrow"><span><i style="color:${SUITS.A.color}">${SUITS.A.symbol}</i> Curl weight</span>
         <div class="wstep sm"><button data-wstep="-1" aria-label="Lighter">−</button><b>${showWt(lbNow || 0)} ${unitName()}</b><button data-wstep="1" aria-label="Heavier">+</button></div></div></section>
-    ${open ? settingsPanel : `<button class="panel adjust" id="ws-open"><span><b>Advanced Settings</b><small>Rest timer, suits, deck size, weight and more</small></span><i>›</i></button>`}
+    ${open ? settingsPanel : `<button class="panel adjust" id="ws-open"><span><b>Advanced Settings</b><small>${pyr ? 'Rest timer, burpees, deck, weight and more' : 'Rest timer, suits, deck size, weight and more'}</small></span><i>›</i></button>`}
     <button class="btn primary big" id="begin">Begin</button>
     <button class="btn ghost" id="cancel">Cancel</button>
     <div id="modal"></div>`;
   document.getElementById('begin').onclick = () => {
-    db.game = newGame(mode, db.classicLb, render.ws, render.wsFrom, render.fz, render.btc); db.game.flipped = true; save();
+    if (pyr && pyr.deck === 'deck' && !currentBaseline()) { render.baseFrom = 'pyramid'; toast(['Take your baseline test first. The Deck needs it for reps.']); return go('baseline'); }
+    if (pyr) db.pyrLast = pyr;
+    db.game = newGame(mode, db.classicLb, render.ws, render.wsFrom, render.fz, render.btc, pyr); db.game.flipped = true; save();
     Sfx.play('shuffle'); play.delay = 0.7; go('play');
   };
   document.getElementById('cancel').onclick = () => { if (dealing) return; motionOn() ? setupToFlip(mode) : go('flip'); };
   const o = document.getElementById('ws-open'); if (o) o.onclick = () => { render.wsOpen = true; refreshSetup(); };
   document.getElementById('rules').onclick = () => showRules(mode);
   document.getElementById('mods-acc').onclick = () => { render.modOpen = !render.modOpen; refreshSetup(); };
+  const pd = document.getElementById('pyr-deck');
+  if (pd) pd.onclick = () => { render.wsOpen = true; render.wsSec = 'challenge'; setup(); const el = $app.querySelector('.wspanel'); if (el) el.scrollIntoView({ block: 'start', behavior: motionOn() ? 'smooth' : 'auto' }); };
   const gm = document.getElementById('go-mods');
   if (gm) gm.onclick = () => { render.modOpen = true; setup(); const el = $app.querySelector('.mods'); if (el) el.scrollIntoView({ block: 'start', behavior: motionOn() ? 'smooth' : 'auto' }); };
   wireQsHold();
@@ -1331,7 +1541,7 @@ function showRules(mode) {
   const m = document.getElementById('modal'); if (!m) return;
   const marks = Object.keys(SUITS);
   m.innerHTML = `<div class="modal" id="rules-bg"><div class="sheet rules"><span class="rk">Rules</span><h2>${MODES[mode].name}</h2>
-    <ul>${RULES[mode].map((t, i) => `<li><span style="color:${SUITS[marks[i % marks.length]].color}">${SUITS[marks[i % marks.length]].symbol}</span>${esc(t)}</li>`).join('')}</ul>
+    <ul>${RULES[mode].map((t, i, a) => `<li>${mode === 'pyramid' && i === a.length - 1 ? `<span>${STAR_SVG(20)}</span>` : `<span style="color:${SUITS[marks[i % marks.length]].color}">${SUITS[marks[i % marks.length]].symbol}</span>`}${esc(t)}</li>`).join('')}</ul>
     <button class="btn primary" id="rules-ok">Got it</button></div></div>`;
   const close = () => { m.innerHTML = ''; };
   document.getElementById('rules-ok').onclick = close;
@@ -1379,14 +1589,19 @@ function setupClick(e) {
     render.ws.suits = Object.keys(SUITS).filter(k => k === x ? !cur.includes(k) : cur.includes(k)).join('');
     refreshSetup(); return true;
   }
+  const py = e.target.closest('[data-pyr]');
+  if (py) { const k = py.dataset.pyr, v = py.dataset.val; render.pyr[k] = ['peaks', 'size'].includes(k) ? +v : v; refreshSetup(); return true; }
+  const ps = e.target.closest('[data-pyrsuit]');
+  if (ps) { render.pyr.suits[+ps.dataset.pyrsuit] = ps.dataset.val; refreshSetup(); return true; }
   const bm = e.target.closest('[data-btcmin]');
   if (bm) { render.btc = +bm.dataset.btcmin; refreshSetup(); return true; }
   const w = e.target.closest('[data-wstep]');
   if (w) {
-    const def = render.mode === 'classic' ? db.classicLb : (currentBaseline() || {}).lb;
+    const lbm = render.mode === 'pyramid' ? render.pyr.deck : render.mode;
+    const def = lbm === 'classic' ? db.classicLb : (currentBaseline() || {}).lb;
     const step = unitName() === 'kg' ? 1 : 2.5, cur = +showWt(render.ws.lb || def || 0);
     const lb = Math.max(1, readWt(Math.max(step, cur + step * +w.dataset.wstep)));
-    if (render.mode === 'classic') { db.classicLb = lb; render.ws.lb = null; save(); }   // The Classic remembers its weight
+    if (lbm === 'classic') { db.classicLb = lb; render.ws.lb = null; save(); }   // The Classic remembers its weight
     else render.ws.lb = Math.abs(lb - def) < 0.3 ? null : lb;
     refreshSetup(); return true;
   }
@@ -1440,22 +1655,23 @@ function play() {
   if (!g) return go('menu');
   if (!g.flipped) { g.flipped = true; save(); }
   if (g.deck.length === 0) { if (play.flipFrom) { play.flipFrom.remove(); play.flipFrom = null; } finishGame(g); return go('results'); }
+  if (g.pyr && g.pyr.gate != null) return peakView(g);
   if (g.restUntil && g.restUntil > Date.now()) return restView(g);
   g.restUntil = 0;
   const ws = wsNorm(g.ws), skipsLeft = ws.skips < 0 ? Infinity : Math.max(0, ws.skips - g.skips);
   const isRepeat = !!g.repeat;
   const id = isRepeat ? g.repeat : g.deck[0];
-  const c = cardInfo(id, g.mode);
+  const RM = repsMode(g), c = cardInfo(id, RM);
   const L = fzLevel(g), dbl = g.doubleNext && !isRepeat;
-  const lab = cardLabel(id, g.baseline, dbl, g.mode, ws.pct, L);
+  const lab = cardLabel(id, g.baseline, dbl, RM, ws.pct, L);
   // The card's line under the reps spells out anything changing them: Fatigue's level and the rep intensity
   // (applied in that order, then Double Down), plus what the card is worth.
   const inten = ws.pct !== 100 ? ` × ${ws.pct}%` : '';
   if (id !== 'W2' && ((g.fz && L) || inten)) {
     const worth = P(g, (c.value + L) * (dbl ? 2 : 1));
-    const base = id === 'W1' ? (g.mode === 'classic' ? 10 : 0) : c.n;
+    const base = id === 'W1' ? (RM === 'classic' ? 10 : 0) : c.n;
     let add;
-    if (g.mode === 'classic') add = L ? (inten ? `(${base} + ${L} fatigue)${inten}` : `${base} + ${L} fatigue`) : `${base}${inten}`;
+    if (RM === 'classic') add = L ? (inten ? `(${base} + ${L} fatigue)${inten}` : `${base} + ${L} fatigue`) : `${base}${inten}`;
     else add = [L ? `+${L * 10}% fatigue` : '', inten ? `${ws.pct}% reps` : ''].filter(Boolean).join(' · ');
     lab.sub = `${add}${dbl ? ' · doubled' : ''} · worth ${worth} pt${worth === 1 ? "" : "s"}`;
   }
@@ -1463,11 +1679,11 @@ function play() {
   // Timed cards (planks, wall sit, farmer's hold) get a countdown timer, in the style picked in Settings.
   const secs = c.type && c.type.startsWith('sec') ? parseInt(lab.main, 10) : 0;
   $app.innerHTML = `
-    ${scorebar(g, left)}${fzRibbon(g)}
+    ${scorebar(g, left)}${g.pyr ? pyrStrip(g) : fzRibbon(g)}
     ${g.doubleNext && !isRepeat ? `<p class="banner dd">Double Down! Reps and points are doubled on this card.</p>` : ''}
     ${isRepeat ? `<p class="banner dd">Double Down was the last card. Do another set of this card.</p>` : ''}
-    <div class="card${g.fz ? ' fzcard' : ''}${secs && timerPref().style === 'integrated' ? ' timed' : ''}${!pref().howTo && id[0] !== 'W' ? ' nohow' : ''}">
-      <img src="${cardImage(id, g.mode)}" alt="${esc(c.name)}">
+    <div class="card${g.fz || g.pyr ? ' fzcard' : ''}${secs && timerPref().style === 'integrated' ? ' timed' : ''}${!pref().howTo && id[0] !== 'W' ? ' nohow' : ''}">
+      <img src="${cardImage(id, RM)}" alt="${esc(c.name)}">
       <div class="pill${lab.main.length > 14 ? ' long' : ''}">${esc(lab.main)}</div>
       <div class="sub">${esc(lab.sub)}</div>
     </div>
@@ -1499,12 +1715,12 @@ function play() {
     const wasW2 = id === 'W2' && !isRepeat;
     discard(false); Timer.stop(); const n = g.log.length, t = completeCurrent(g);
     // Rest timer between cards (not after Double Down, which is just an instruction, and not after the last card).
-    if (ws.rest && !g.btc && !wasW2 && g.deck.length) g.restUntil = Date.now() + ws.rest * 1000;
+    if (ws.rest && !g.btc && !wasW2 && g.deck.length && !g.pyr) g.restUntil = Date.now() + ws.rest * 1000;
     save();
     if (g.log.slice(n).some(l => l.bonus)) { Sfx.play('bonus'); Sfx.buzz('bonus', [60, 40, 90]); play.delay = 0.45; }
     toast(t); render(); fzLevelUp(g);
   };
-  document.getElementById('skip').onclick = () => { if (!skipsLeft || dealing) return; discard(true); const t = skipCurrent(g); save(); Sfx.play('skip'); play.delay = 0.25; toast(t.length ? t : ['Skipped. Card moved to the bottom']); render(); };
+  document.getElementById('skip').onclick = () => { if (!skipsLeft || dealing) return; discard(true); const t = skipCurrent(g); save(); Sfx.play('skip'); play.delay = 0.25; toast(t.length ? t : [g.pyr ? 'Skipped. That card is gone' : 'Skipped. Card moved to the bottom']); render(); };
   document.getElementById('end').onclick = () => {
     document.getElementById('modal').innerHTML = `<div class="modal"><div class="sheet">
       <h2>End workout?</h2><p>Did you finish the card that's showing (${esc(c.name)})?</p>
@@ -1566,14 +1782,15 @@ function timeUp(g) {
   if (first) { g.btc.out = true; g.btc.stopped = 0; save(); Sfx.play('buzzer'); Sfx.buzz('zero', [400, 120, 400]); }
   document.querySelectorAll('.btc-ov').forEach(x => x.remove());
   const m = document.getElementById('modal'); if (m) m.innerHTML = '';
-  const id = g.repeat || g.deck[0], c = id && id !== 'REPEAT' ? cardInfo(id, g.mode) : null;
-  const lab = c ? cardLabel(id, g.baseline, g.doubleNext && !g.repeat, g.mode, wsNorm(g.ws).pct, fzLevel(g)) : null;
+  const gate = g.pyr && g.pyr.gate != null;   // between peaks there's no card showing
+  const id = gate ? null : g.repeat || g.deck[0], c = id && id !== 'REPEAT' ? cardInfo(id, repsMode(g)) : null;
+  const lab = c ? cardLabel(id, g.baseline, g.doubleNext && !g.repeat, repsMode(g), wsNorm(g.ws).pct, fzLevel(g)) : null;
   const t = document.getElementById('btc-t'); if (t) { t.textContent = '0:00'; t.closest('.clk').classList.add('red'); }
   document.body.insertAdjacentHTML('beforeend', `<div class="btc-ov tu-dim"></div><div class="btc-ov tu-stamp${first && motionOn() ? ' pop' : ''}">TIME!</div>
-    <div class="btc-ov tu-bar"><p>Did you finish this card?</p>${c ? `<div class="muted small">${esc(c.name)}${lab && id !== 'W2' ? ` · ${esc(lab.main.toLowerCase())}` : ''}</div>` : ''}
-    <button class="btn primary" id="tu-yes">Yes, count it</button><button class="btn" id="tu-no">No, don't count it</button></div>`);
-  const end = yes => { if (yes && g.deck.length) completeCurrent(g); finishGame(g); go('results'); };
-  document.getElementById('tu-yes').onclick = () => end(true);
+    <div class="btc-ov tu-bar"><p>${c ? 'Did you finish this card?' : 'Time ran out between peaks.'}</p>${c ? `<div class="muted small">${esc(c.name)}${lab && id !== 'W2' ? ` · ${esc(lab.main.toLowerCase())}` : ''}</div>` : ''}
+    ${c ? `<button class="btn primary" id="tu-yes">Yes, count it</button><button class="btn" id="tu-no">No, don't count it</button>` : '<button class="btn primary" id="tu-no">See results</button>'}</div>`);
+  const end = yes => { if (yes && c && g.deck.length) completeCurrent(g); finishGame(g); go('results'); };
+  if (c) document.getElementById('tu-yes').onclick = () => end(true);
   document.getElementById('tu-no').onclick = () => end(false);
 }
 
@@ -1802,15 +2019,16 @@ function results() {
   const r = db.lastResult;
   if (!r) return go('menu');
   const bonus = r.log.filter(l => l.bonus && l.pts !== 0);
-  const tags = (r.btc ? [`BtC ${r.btc.min}`] : []).concat(otherTags(r));
+  const tags = (r.pyr ? [pyrName(r.pyr)] : []).concat(r.btc ? [`BtC ${r.btc.min}`] : [], otherTags(r));
   const bmath = l => l.id === 'BTC' && r.btc ? `<small class="bm">${Timer.fmt(r.btc.left)} left → ${esc(btcMath(r.btc, r.ws))}</small>` : '';
   $app.innerHTML = `
     <header class="top"><div class="suits">${suitDots()}</div><h1>Workout complete</h1><p class="muted">${modeName(r)}${tags.length ? ` · ${esc(tags.join(' · '))}` : ''}</p>${lookOf(r) ? `<div class="fzwrap left">${plateOf(r)}</div>` : ''}</header>
     <section class="panel center">
       <div class="bigscore"><b>${r.points}</b><span>points</span></div>
       <div class="bigscore small"><b>${r.cards} / ${r.total || 52}</b><span>cards completed</span></div>
-      ${r.skips ? `<p class="muted">${r.skips} skip${r.skips > 1 ? 's' : ''}</p>` : ''}
+      ${r.skips ? `<p class="muted">${r.pyr ? pyrSkipLine(r) : `${r.skips} skip${r.skips > 1 ? 's' : ''}`}</p>` : ''}
     </section>
+    ${r.pyr ? pyrPanel(r) : ''}
     ${r.btc ? btcPanel(r) : ''}
     ${r.fz ? fzPanel(r.fz) : ''}
     ${bonus.length ? `<section class="panel"><h2>Bonuses and penalties</h2>${bonus.map(l => `<div class="row"><span>${esc(l.note)}${bmath(l)}</span><b>${l.pts > 0 ? '+' : ''}${l.pts}</b></div>`).join('')}</section>` : ''}
@@ -1872,7 +2090,7 @@ const SUIT_LOOK = id => id[0] === 'W' ? { sym: '★', col: 'var(--gold-dark)' } 
 function hand() {
   const h = db.history.find(x => x.date === render.handDate);
   if (!h) return go('mydeck');
-  const d = new Date(h.date), mode = h.mode || 'deck';
+  const d = new Date(h.date), mode = h.pyr ? h.pyr.deck : h.mode || 'deck';
   const log = h.log || [], played = log.filter(l => !l.bonus && !/^Skipped/.test(l.note) && l.note !== 'Repeat set skipped');
   const n = played.length, step = n > 1 ? Math.min(6.5, 110 / (n - 1)) : 0;
   const fan = played.map((l, i) => { const c = cardInfo(l.id, mode), k = SUIT_LOOK(l.id), num = c.wild ? 'W' : c.n;
@@ -1886,14 +2104,18 @@ function hand() {
     items.push(Object.assign({ adds: [] }, l));
   });
   const addLine = a => `<div class="hp-add${a.pts < 0 ? ' neg' : ''}"><span>✦ ${esc(a.note)}</span><b>${sign(a.pts)}</b></div>`;
+  // The Pyramid: a gold header over each peak's cards.
+  let pkAt = null;
+  const pkHead = l => { if (!h.pyr || l.pk == null || l.pk === pkAt) return ''; pkAt = l.pk; const pk = h.pyr.peaks[l.pk];
+    return `<div class="pkh"><span>${peakTitle(h.pyr, l.pk)}<small class="${pyrClean(pk) ? '' : 'no'}">${pyrClean(pk) ? '✓ Clean' : pk.skips ? `${pk.skips} skipped` : `${pk.done} of ${pk.n}`}</small></span><em>${pk.pts} pts</em></div>`; };
   const rows = items.map(l => { const c = cardInfo(l.id, mode), k = SUIT_LOOK(l.id);
-    return `<div class="row hp-row"><div class="hp-main"><span><i style="color:${k.col}">${k.sym}</i> ${esc(c.name)}${l.note ? ` <small class="muted">· ${esc(l.note)}</small>` : ''}</span><b>${sign(l.pts)}</b></div>${l.adds.map(addLine).join('')}</div>`; }).join('')
+    return `${pkHead(l)}<div class="row hp-row"><div class="hp-main"><span><i style="color:${k.col}">${k.sym}</i> ${esc(c.name)}${l.note ? ` <small class="muted">· ${esc(l.note)}</small>` : ''}</span><b>${sign(l.pts)}</b></div>${l.adds.map(addLine).join('')}</div>`; }).join('')
     + extras.map(a => `<div class="row hp-row">${addLine(a)}</div>`).join('');
   $app.innerHTML = `
     <header class="top">${backTo('mydeck', 'MyDeck')}<div class="orn"><i></i><b>✦</b><h1>${MON[d.getMonth()]} ${d.getDate()}</h1><b>✦</b><i></i></div>
-      <p class="hp-sub">${modeName(h)}${otherTags(h).length ? ` · ${esc(otherTags(h).join(' · '))}` : ''} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p>${lookOf(h) ? `<div class="fzwrap">${plateOf(h)}</div>` : ''}</header>
+      <p class="hp-sub">${modeName(h)}${h.pyr ? ` · ${pyrName(h.pyr)}` : ''}${otherTags(h).length ? ` · ${esc(otherTags(h).join(' · '))}` : ''} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p>${lookOf(h) ? `<div class="fzwrap">${plateOf(h)}</div>` : ''}</header>
     ${n ? `<div class="hp-fan${lookOf(h) ? ' m-' + lookOf(h) : ''}">${fan}</div>` : ''}
-    <div class="hp-tiles"><div><b>${n0(h.points)}</b><small>Points</small></div><div><b>${h.cards}</b><small>Cards</small></div><div><b>${h.skips || 0}</b><small>Skips</small></div><div><b>${bestRunOf(h)}</b><small>Best combo</small></div></div>
+    <div class="hp-tiles"><div><b>${n0(h.points)}</b><small>Points</small></div><div><b>${h.cards}</b><small>Cards</small></div><div><b>${h.skips || 0}</b><small>Skips</small></div>${h.pyr ? `<div><b>${h.pyr.peaks.filter(pyrClean).length} / ${h.pyr.peaks.length}</b><small>Clean peaks</small></div>` : `<div><b>${bestRunOf(h)}</b><small>Best combo</small></div>`}</div>
     <section class="panel"><h2>Play by play</h2>${rows || '<p class="muted small">Card-by-card detail is only kept for your 50 most recent workouts.</p>'}</section>
     ${render.confirmDelHand ? `<section class="panel confirm" id="hand-del-panel"><h2>Delete this workout?</h2>
         <p class="small">This removes the ${MON[d.getMonth()]} ${d.getDate()} workout (${n0(h.points)} points, ${h.cards} cards) from your history and career stats. This can't be undone.</p>
@@ -1935,8 +2157,10 @@ async function dealToFlip(card) {
     const r = card.getBoundingClientRect();
     $app.querySelectorAll('.menuhead,.menupair').forEach(e => anim(e, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(20px)' }], { duration: 260 }));
     const W = innerWidth, H = innerHeight, w = r.width * .7, h = r.height * .7, centre = { left: W / 2 - w / 2, top: H * .45 - h / 2, width: w, height: h };
-    [CARD_BACKS.deck, CARD_BACKS.classic, MENU_BACK].forEach(s => fs.push(flyer(s, r))); fs[2].style.zIndex = 6; card.style.visibility = 'hidden';
-    const angles = [-20, 0, 20], fanT = k => delta(r, centre) + ` translate(${(k - 1) * w * .5}px,${Math.abs(k - 1) * 12}px) rotate(${angles[k]}deg)`;
+    // One card back per game mode, plus the Flip card itself on top (index NM).
+    const NM = Object.keys(MODES).length, mid = NM / 2, ks = [...Array(NM).keys()];
+    [...Object.keys(MODES).map(k => CARD_BACKS[k]), MENU_BACK].forEach(s => fs.push(flyer(s, r))); fs[NM].style.zIndex = 6; card.style.visibility = 'hidden';
+    const fanT = k => delta(r, centre) + ` translate(${(k - mid) * w * (1 / NM)}px,${Math.abs(k - mid) * 10}px) rotate(${(k - mid) * (40 / NM)}deg)`;
     await Promise.all(fs.map(f => anim(f, [{ transform: 'none' }, { transform: delta(r, centre) }], { duration: 360 })));
     await Promise.all(fs.map((f, k) => anim(f, [{ transform: delta(r, centre) }, { transform: fanT(k) }], { duration: 360, easing: 'cubic-bezier(.3,1.4,.5,1)' })));
     await wait(250);
@@ -1944,16 +2168,16 @@ async function dealToFlip(card) {
     const imgs = [...$app.querySelectorAll('.mode img')], rs = [...$app.querySelectorAll('.top,.label,.mode')];
     rs.forEach(e => e.style.opacity = 0); imgs.forEach(i => i.style.visibility = 'hidden');
     rs.slice(0, 2).forEach((e, i) => anim(e, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: i * 80 }));
-    const jobs = [0, 1].map(k => wait(120 + k * 260).then(() => { const b = imgs[k].getBoundingClientRect();
+    const jobs = ks.map(k => wait(120 + k * 220).then(() => { const b = imgs[k].getBoundingClientRect();
         anim(rs[2 + k], [{ opacity: 0, transform: 'translateX(-14px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: 240 });
         return anim(fs[k], [{ transform: fanT(k) }, { transform: fanT(k) + ' translateY(-18px)', offset: .15 }, { transform: delta(r, b) + ' rotate(-8deg)', offset: .7 }, { transform: delta(r, b) }], { duration: 600 }); })
       .then(() => { imgs[k].style.visibility = ''; fs[k].remove(); }));
     // The Flip card itself is dealt up and off the screen with a little spin.
     const c = `translate(${r.width / 2}px,${r.height / 2}px)`, uc = `translate(${-r.width / 2}px,${-r.height / 2}px)`;
-    const tail = wait(120 + 2 * 260).then(() => Promise.all([
-      anim(fs[2], [{ transform: fanT(2) }, { transform: fanT(2) + ' translateY(-18px)', offset: .15 },
+    const tail = wait(120 + NM * 220).then(() => Promise.all([
+      anim(fs[NM], [{ transform: fanT(NM) }, { transform: fanT(NM) + ' translateY(-18px)', offset: .15 },
         { transform: delta(r, { left: W / 2 - w / 2 + w * .35, top: -h * 1.5, width: w, height: h }) + ' rotate(28deg)' }], { duration: 560, easing: 'cubic-bezier(.4,0,.7,.2)' }),
-      fs[2].animate([{ transform: `${c} rotate(0deg) ${uc}` }, { transform: `${c} rotate(0deg) ${uc}`, offset: .15 }, { transform: `${c} rotate(160deg) ${uc}` }],
+      fs[NM].animate([{ transform: `${c} rotate(0deg) ${uc}` }, { transform: `${c} rotate(0deg) ${uc}`, offset: .15 }, { transform: `${c} rotate(160deg) ${uc}` }],
         { duration: 560, easing: 'cubic-bezier(.45,0,.75,.4)', composite: 'add', fill: 'both' }).finished,
       anim(rs[rs.length - 1], [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: 200 })]));
     await Promise.all([...jobs, tail]);
@@ -2015,7 +2239,7 @@ document.addEventListener('click', e => {
   else if (motion && render.view === 'settings' && t.dataset.go === 'menu') gearClose();
   else if (motion && render.view === 'mydeck' && t.dataset.go === 'hand') handOpen(t);
   else if (motion && render.view === 'hand' && t.dataset.go === 'mydeck') handClose();
-  else if (motion && render.view === 'flip' && t.classList.contains('mode') && ['home', 'classic'].includes(t.dataset.go)) modeToSetup(t);
+  else if (motion && render.view === 'flip' && t.classList.contains('mode') && ['home', 'classic', 'pyramid'].includes(t.dataset.go)) modeToSetup(t);
   else go(t.dataset.go);
 });
 
