@@ -95,14 +95,26 @@ const MENU_BACK = 'cards/back-menu.svg';
 // Modifier and clean-deck card borders (cards/back-<mode>-<look>.svg). Fatigue = iron, Beat the Clock = copper, both = titanium
 // (GAUNTLET). A clean deck upgrades the border once the workout is over: Fatigue = Damascus, Beat the Clock = brass,
 // no modifier = platinum, both = the blackout edition (black and gold card with a carbon band).
+// Only a full 52-card deck counts as clean (no clean border or bonus for a Half or Quick deck). The secret Galaxy card
+// replaces Blackout when that workout was also at 15 min Beat the Clock and 125% reps.
 // h is a game or a saved hand: {fz, btc, clean}. clean is only known after the workout, so a game in play never has it.
+const fullDeck = h => !h.total || h.total === 52;
+const pctOf = h => (h && h.ws && h.ws.pct) || 100;
+const btcMinOf = h => !h || !h.btc ? 0 : typeof h.btc === 'number' ? h.btc : h.btc.min;
 function lookOf(h) {
   if (!h) return '';
   const f = !!h.fz, t = !!h.btc;
-  if (isClean(h)) return f && t ? 'bo' : f ? 'dm' : t ? 'br' : 'pt';
+  if (isClean(h) && fullDeck(h)) return f && t ? (btcMinOf(h) === 15 && pctOf(h) === 125 ? 'gx' : 'bo') : f ? 'dm' : t ? 'br' : 'pt';
   return f && t ? 'ti' : f ? 'fz' : t ? 'cu' : '';
 }
-const backOf = (mode, look) => (CARD_BACKS[mode] || CARD_BACKS.deck).replace('.svg', look ? `-${look}.svg` : '.svg');
+// The card back with its difficulty marks (cards/backs/, built by tools/make_backs.py): the rank badge shows the rep
+// intensity (1-3 chevrons for 75/100/125%), the inner band on Beat the Clock borders shows the minutes (45/30/15).
+function backOf(mode, h) {
+  const m = CARD_BACKS[mode] ? mode : 'deck', look = lookOf(h);
+  if (look === 'gx') return `cards/backs/${m}-gx.svg`;
+  const pct = [75, 100, 125].includes(pctOf(h)) ? pctOf(h) : 100, min = btcMinOf(h);
+  return `cards/backs/${m}-${look || 'plain'}-${pct}${['cu', 'ti', 'br', 'bo'].includes(look) ? '-' + ([15, 30, 45].includes(min) ? min : 15) : ''}.svg`;
+}
 // The nameplate shown on a hand (results, hand page, history row; short = the history row). Fatigue's level and points,
 // Beat the Clock's minutes and time bonus, CLEAN for a clean deck.
 function plateOf(h, short) {
@@ -117,6 +129,7 @@ function plateOf(h, short) {
     br: [short ? 'BtC' : 'BEAT THE CLOCK', ['CLEAN', min]],
     pt: ['CLEAN DECK', []],
     bo: ['GAUNTLET', short ? ['CLEAN', min] : ['CLEAN', min, lv]],
+    gx: ['ZENITH', short ? ['CLEAN', min] : ['CLEAN', min, lv]],
   }[look];
   if (look !== 'fz' && !pts) bits = bits.filter(x => x !== ptsTxt);
   return `<span class="fzplate p-${look}"><i></i>${name}${bits.length ? ` <small>· ${bits.join(' · ')}</small>` : ''}<i></i></span>`;
@@ -270,7 +283,7 @@ function completeCurrent(g) {
 }
 
 function checkClean(g, toasts) {
-  if (!g.cleanGiven && g.skips === 0 && g.done.length === (g.total || 52) && !g.repeat) {
+  if (!g.cleanGiven && g.skips === 0 && (g.total || 52) === 52 && g.done.length === 52 && !g.repeat) {
     const v = P(g, 50); g.cleanGiven = true; g.points += v;
     g.log.push({ id: 'CLEAN', pts: v, note: 'Clean deck', bonus: true }); toasts.push(`Clean deck! +${v}`);
   }
@@ -572,7 +585,7 @@ function playerCard() {
 
 function mydeck() {
   const h = db.history, bs = db.baselines, b = currentBaseline(), first = bs[0];
-  const hand = h.slice(0, 3).map(x => `<button class="hcard${lookOf(x) ? ' m-' + lookOf(x) : ''}" data-go="hand" data-date="${esc(x.date)}"><img src="${backOf(x.mode || 'deck', lookOf(x))}" alt="">
+  const hand = h.slice(0, 3).map(x => `<button class="hcard${lookOf(x) ? ' m-' + lookOf(x) : ''}" data-go="hand" data-date="${esc(x.date)}"><img src="${backOf(x.mode || 'deck', x)}" alt="">
       <span><b>${fmtDate(x.date)}</b><small>${modeName(x)}</small></span>
       <span class="hcard-p">${n0(x.points)}<small>POINTS</small></span><span class="hcard-c">${x.cards} / ${x.total || 52} cards</span></button>`).join('');
   const moves = [['Push', 'push'], ['Sit', 'sit'], ['Bridge', 'bridge'], ['Curl', 'curl'], ['Squat', 'squat']];
@@ -726,7 +739,7 @@ const RULES_HTML = `
     <li><b>Suit streak:</b> 3 or more cards of the same suit in a row. +5 for the 3rd, +10 for the 4th, +15 for the 5th, and so on.</li>
     <li><b>Run:</b> 3 or more cards going up by one in a row (any suits). Same +5, +10, +15 ladder.</li>
     <li><b>Suit Run:</b> a run in one suit. Scores double (+10, +20, +30…) and replaces the streak and run bonus.</li>
-    <li><b>Clean deck:</b> every card in the deck (52 normally) with no skips. +50.</li></ul></section>
+    <li><b>Clean deck:</b> all 52 cards with no skips. +50. Half and Quick decks don't earn it.</li></ul></section>
   <section class="panel rules"><h2>Skips</h2>
     <ul><li>Skip a card: 0 points, and it goes to the bottom of the deck.</li>
     <li>Skip 2 or more in a row: you lose half the total of those cards' numbers, rounded up.</li>
@@ -1284,7 +1297,7 @@ function setup() {
       <div class="scol"><div class="sfan" aria-hidden="true"><span style="color:${SUITS.U.color}">${SUITS.U.symbol}</span><span style="color:${SUITS.A.color}">${SUITS.A.symbol}</span><span style="color:${SUITS.G.color}">${SUITS.G.symbol}</span></div>
       <button class="rulesbtn" id="rules">${RULES_ICON}Rules</button></div></header>
     ${mode === 'deck' && pref().reminder && retestDue() ? `<button class="duebar" data-go="baseline"><span>Your baseline is ${daysSince(currentBaseline().date)} days old.</span><b>Retest ›</b></button>` : ''}
-    <section class="panel hlwrap"><div class="hlcard"><img src="${backOf(mode, lookOf({ fz: render.fz, btc: render.btc }))}" alt="Card back"><p class="muted small">${deckCount(ws)} cards ready</p></div>
+    <section class="panel hlwrap"><div class="hlcard"><img src="${backOf(mode, { fz: render.fz, btc: render.btc, ws })}" alt="Card back"><p class="muted small">${deckCount(ws)} cards ready</p></div>
       <div class="hlside"><div class="wslbl">Your ${mode === 'classic' ? 'Classic' : 'Deck'} stats</div><div class="hlgrid">
         <div><small>Best score</small><b>${n0(st.best)}</b></div><div><small>Best combo</small><b>${st.combo}</b></div>
         <div><small>Clean decks</small><b>${st.clean}</b></div><div><small>Times played</small><b>${st.played}</b></div></div></div></section>
@@ -1590,7 +1603,7 @@ async function dealIn(card, mode, stayDown) {
     else {
       card.style.visibility = 'hidden';
       b = document.createElement('div'); b.className = 'flyback';
-      Object.assign(b.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.width * 1.4 + 'px', backgroundImage: `url("${backOf(mode, lookOf(db.game))}")` });
+      Object.assign(b.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.width * 1.4 + 'px', backgroundImage: `url("${backOf(mode, db.game)}")` });
       document.body.appendChild(b);
       await cardAnim(b, [{ transform: from }, { transform: 'none' }], { duration: 440, delay: 160, easing: 'cubic-bezier(.2,.8,.3,1)' });
       await cardAnim(b, flipKF(0, 90), { duration: 150, easing: 'cubic-bezier(.5,0,.8,.4)' });
@@ -1646,7 +1659,7 @@ function restView(g) {
   const ws = wsNorm(g.ws), total = ws.rest || 1;
   $app.innerHTML = `
     ${scorebar(g, g.deck.length)}${fzRibbon(g)}
-    <div class="card restcard${g.fz ? ' fzcard' : ''}"><div class="rback" style="background-image:url('${backOf(g.mode, lookOf(g))}')">
+    <div class="card restcard${g.fz ? ' fzcard' : ''}"><div class="rback" style="background-image:url('${backOf(g.mode, g)}')">
       <section class="restbox"><small>Rest</small>
       <div class="dial">${Timer.ring(150, 1, 8)}<b id="rest-n"></b></div>
       <p>Next card coming up</p></section></div></div>

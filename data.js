@@ -64,7 +64,7 @@ const RULES = {
     "Points = the card's number. Streaks, Runs and Suit Runs earn bonuses.",
     'Skip once and you get 0 points and the card goes to the bottom. Skip twice in a row and you lose points.',
     'Wildcards: the Finisher (Burpees, 15 pts) and Double Down (Doubles the next card).',
-    'Finish all 52 cards for a +50 clean deck bonus.',
+    "Finish all 52 cards with no skips for a +50 clean deck bonus. Half and Quick decks don't earn it.",
   ],
   classic: [
     "Each card will feature the suit's applicable baseline exercise (push-up, sit-up, glute bridge, curl, squat).",
