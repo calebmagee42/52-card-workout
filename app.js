@@ -135,7 +135,9 @@ function plateOf(h, short) {
   }[look];
   if (look !== 'fz' && !pts) bits = bits.filter(x => x !== ptsTxt);
   bits = bits.filter(Boolean);
-  return `<span class="fzplate p-${look}"><i></i>${name}${bits.length ? ` <small>· ${bits.join(' · ')}</small>` : ''}<i></i></span>`;
+  // At 15 minutes the words on a Beat the Clock plate light up on the card back, so they glow here too.
+  const lit = t && t.min === 15 ? ' lit' : '';
+  return `<span class="fzplate p-${look}${lit}"><i></i><span class="pn">${name}</span>${bits.length ? `<small>· ${bits.join(' · ')}</small>` : ''}<i></i></span>`;
 }
 // Tags without Fatigue (it gets the nameplate instead).
 const otherTags = h => wsTags(h && h.ws);   // the Flip card on the main menu
@@ -1212,7 +1214,7 @@ async function handOpen(card) {
   const IN = 'cubic-bezier(.5,0,.8,.4)';
   let fl;
   try {
-    render.handDate = card.dataset.date;
+    render.handDate = card.dataset.date; render.handFrom = 'mydeck';
     const r = card.getBoundingClientRect(); fl = handFlyer(card, r); card.style.visibility = 'hidden';
     $app.querySelectorAll(MYDECK_PARTS).forEach(e => anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 240 }));
     await anim(fl, [{ transform: 'none' }, { transform: 'translateY(-14px) scale(1.06)' }], { duration: 180 });
@@ -2158,7 +2160,7 @@ function hand() {
     return `${pkHead(l)}<div class="row hp-row"><div class="hp-main"><span><i style="color:${k.col}">${k.sym}</i> ${esc(c.name)}${l.note ? ` <small class="muted">· ${esc(l.note)}</small>` : ''}</span><b>${sign(l.pts)}</b></div>${l.adds.map(addLine).join('')}</div>`; }).join('')
     + extras.map(a => `<div class="row hp-row">${addLine(a)}</div>`).join('');
   $app.innerHTML = `
-    <header class="top">${backTo('mydeck', 'MyDeck')}<div class="orn"><i></i><b>✦</b><h1>${MON[d.getMonth()]} ${d.getDate()}</h1><b>✦</b><i></i></div>
+    <header class="top">${render.handFrom === 'history' ? backTo('history', 'History') : backTo('mydeck', 'MyDeck')}<div class="orn"><i></i><b>✦</b><h1>${MON[d.getMonth()]} ${d.getDate()}</h1><b>✦</b><i></i></div>
       <p class="hp-sub">${modeName(h)}${h.pyr ? ` · ${pyrName(h.pyr)}` : ''}${otherTags(h).length ? ` · ${esc(otherTags(h).join(' · '))}` : ''} · ${d.toLocaleDateString('en-US', { weekday: 'long' })}${d.getFullYear() !== new Date().getFullYear() ? `, ${d.getFullYear()}` : ''}</p>${lookOf(h) ? `<div class="fzwrap">${plateOf(h)}</div>` : ''}</header>
     ${n ? `<div class="hp-fan${lookOf(h) ? ' m-' + lookOf(h) : ''}">${fan}</div>` : ''}
     <div class="hp-tiles"><div><b>${n0(h.points)}</b><small>Points</small></div><div><b>${h.cards}</b><small>Cards</small></div><div><b>${h.skips || 0}</b><small>Skips</small></div>${h.pyr ? `<div><b>${h.pyr.peaks.filter(pyrClean).length} / ${h.pyr.peaks.length}</b><small>Clean peaks</small></div>` : `<div><b>${bestRunOf(h)}</b><small>Best combo</small></div>`}</div>
@@ -2170,6 +2172,45 @@ function hand() {
   requestAnimationFrame(centerFan);
   if (render.confirmDelHand) requestAnimationFrame(() => { const p = document.getElementById('hand-del-panel'); if (p) p.scrollIntoView({ block: 'center' }); });
 }
+// Hand page: tap the fanned hand and it gathers, flips over and grows into the card back this workout earned.
+// Tap again and the back flips to the face and the hand fans out again.
+let fanBusy = false;
+async function fanFlip(f) {
+  const h = db.history.find(x => x.date === render.handDate); if (!h || fanBusy) return;
+  const cards = [...f.querySelectorAll('.hp-c')], top = cards[cards.length - 1], open = f.classList.contains('shown');
+  let back = f.querySelector('.hp-back');
+  if (!back) { back = document.createElement('img'); back.className = 'hp-back'; back.alt = ''; back.src = backOf(h.mode || 'deck', h); f.appendChild(back); }
+  // Grow the back into the open space between the title plate and the stat tiles, centred in it.
+  const sub = $app.querySelector('header.top') || $app.querySelector('.hp-sub'), tiles = $app.querySelector('.hp-tiles');
+  // Measure the back at its small size: once it's shown it is scaled up, so reuse the numbers worked out when it opened.
+  if (!open) { back.style.display = 'block'; const r = back.getBoundingClientRect(); back.style.display = ''; back._r = { top: r.top, height: r.height }; }
+  const br = back._r;
+  const gapTop = sub ? sub.getBoundingClientRect().bottom : br.top - 120, gapBot = tiles ? tiles.getBoundingClientRect().top : br.top + br.height + 120;
+  const s = Math.max(1, Math.min(2.4, (gapBot - gapTop - 44) / br.height)), dy = (gapTop + gapBot) / 2 - (br.top + br.height / 2);
+  const rot = c => c.style.transform, ease = 'cubic-bezier(.5,0,.3,1)', BIG = `translateY(${dy}px) scale(${s})`;
+  const go = (el, k, o) => el.animate(k, Object.assign({ easing: ease, fill: 'forwards' }, o)).finished;
+  if (!motionOn()) { f.classList.toggle('shown'); cards.forEach(c => c.style.visibility = open ? '' : 'hidden'); back.style.cssText = open ? '' : `display:block;transform:${BIG}`; return; }
+  fanBusy = true;
+  try {
+    if (!open) {
+      await Promise.all(cards.map(c => go(c, [{ transform: rot(c) }, { transform: 'rotate(0deg)' }], { duration: 420 })));
+      cards.slice(0, -1).forEach(c => c.style.visibility = 'hidden');
+      await go(top, [{ transform: 'rotate(0deg) scaleX(1)' }, { transform: 'rotate(0deg) scaleX(0.001)' }], { duration: 160, easing: 'cubic-bezier(.6,0,1,1)' });
+      top.style.visibility = 'hidden'; back.style.display = 'block';
+      await go(back, [{ transform: 'scale(1) scaleX(0.001)' }, { transform: `translateY(${dy * .4}px) scale(1.15) scaleX(1)`, offset: .45 }, { transform: BIG }], { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      f.classList.add('shown');
+    } else {
+      await go(back, [{ transform: BIG }, { transform: `translateY(${dy * .4}px) scale(1.15) scaleX(1)`, offset: .6 }, { transform: 'scale(1) scaleX(0.001)' }], { duration: 460, easing: 'cubic-bezier(.5,0,.8,.6)' });
+      back.style.display = ''; back.getAnimations().forEach(x => x.cancel());
+      top.style.visibility = '';
+      await go(top, [{ transform: 'rotate(0deg) scaleX(0.001)' }, { transform: 'rotate(0deg) scaleX(1)' }], { duration: 160, easing: 'cubic-bezier(0,0,.4,1)' });
+      cards.forEach(c => c.style.visibility = '');
+      await Promise.all(cards.map(c => go(c, [{ transform: 'rotate(0deg)' }, { transform: rot(c) }], { duration: 480, easing: 'cubic-bezier(.3,1.3,.5,1)' })));
+      cards.forEach(c => c.getAnimations().forEach(x => x.cancel()));
+      f.classList.remove('shown');
+    }
+  } finally { fanBusy = false; }
+}
 // Centre the fanned hand in the open space between the title and the stat tiles.
 function centerFan() {
   const f = $app.querySelector('.hp-fan'), a = $app.querySelector('.hp-sub'), b = $app.querySelector('.hp-tiles');
@@ -2179,12 +2220,30 @@ function centerFan() {
   f.style.transform = `translateY(${(a.getBoundingClientRect().bottom + b.getBoundingClientRect().top) / 2 - (top + bot) / 2}px)`;
 }
 
+// Workout History: filter chips by mode, workouts grouped by week (tap one for its hand page), then every baseline test.
+const HIST_MODES = [['all', 'All'], ['deck', 'The Deck'], ['classic', 'The Classic'], ['pyramid', 'The Pyramid']];
+function weekStart(iso) { const d = new Date(iso); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - d.getDay()); return d; }
+function weekLabel(ws) {
+  const now = weekStart(new Date().toISOString()), days = Math.round((now - ws) / 864e5);
+  return days === 0 ? 'This week' : days === 7 ? 'Last week' : `Week of ${fmtDate(ws.toISOString())}`;
+}
 function history() {
+  const f = render.histMode || 'all';
+  const list = db.history.filter(x => f === 'all' || (x.mode || 'deck') === f);
+  const weeks = [];
+  list.forEach(x => { const ws = weekStart(x.date).getTime(); let w = weeks[weeks.length - 1]; if (!w || w.ws !== ws) weeks.push(w = { ws, items: [] }); w.items.push(x); });
+  const row = x => `<button class="lrow" data-go="hand" data-date="${esc(x.date)}"><img src="${backOf(x.mode || 'deck', x)}" alt="">
+    <span class="mid"><b>${modeName(x)}</b><small>${fmtDate(x.date)} · ${x.cards} / ${x.total || 52} cards</small>${lookOf(x) ? plateOf(x, true) : ''}</span>
+    <span class="pts"><b>${n0(x.points)}</b><small>PTS</small></span><i>›</i></button>`;
+  const moves = [['Push', 'push'], ['Sit', 'sit'], ['Bridge', 'bridge'], ['Curl', 'curl'], ['Squat', 'squat']];
+  const base = db.baselines.slice().reverse().map(b => `<div class="blrow"><b>${fmtDate(b.date)}</b><span>${moves.map(([l, k]) => `<i><small>${l.toUpperCase()}</small>${b[k]}${k === 'curl' ? `<em>@${showWt(b.lb)}</em>` : ''}</i>`).join('')}</span></div>`).join('');
   $app.innerHTML = `
-    <header class="top"><button class="back" data-go="mydeck">‹ MyDeck</button><h1>Workout History</h1></header>
-    <section class="panel">${db.history.map(historyRow).join('') || '<p class="muted">No workouts yet.</p>'}</section>
-    <section class="panel"><h2>Baseline History</h2>${db.baselines.slice().reverse().map(b => `<div class="row"><span>${fmtDate(b.date)}</span><span class="small">${b.push} · ${b.sit} · ${b.bridge} · ${b.curl}@${showWt(b.lb)} · ${b.squat}</span></div>`).join('')}
-    <p class="muted small">Push-ups · sit-ups · bridges · curls@${unitName()} · squats</p></section>`;
+    <header class="top">${backTo('mydeck', 'MyDeck')}<h1>Workout History</h1></header>
+    ${db.history.length ? `<div class="hchips">${HIST_MODES.map(([k, l]) => `<button data-hmode="${k}"${k === f ? ' class="on"' : ''}>${l}</button>`).join('')}</div>` : ''}
+    ${weeks.map(w => `<div class="hweek">${weekLabel(new Date(w.ws))}<em>${w.items.length} workout${w.items.length > 1 ? 's' : ''} · ${n0(w.items.reduce((s, x) => s + x.points, 0))} pts</em></div>${w.items.map(row).join('')}`).join('')
+      || `<section class="panel"><p class="muted">${db.history.length ? 'No workouts in this mode yet.' : 'No workouts yet.'}</p></section>`}
+    <div class="hweek">Baseline Tests<em>${db.baselines.length} test${db.baselines.length === 1 ? '' : 's'}</em></div>
+    <section class="panel">${base || '<p class="muted">No baseline tests yet.</p>'}</section>`;
 }
 
 
@@ -2255,7 +2314,7 @@ document.addEventListener('click', e => {
     const date = render.handDate;
     db.history = db.history.filter(x => x.date !== date);
     db.deletedWorkouts = [...new Set([...(db.deletedWorkouts || []), date])];
-    render.confirmDelHand = false; save(); go('mydeck'); toast(['Workout deleted']); return;
+    render.confirmDelHand = false; save(); go(render.handFrom === 'history' ? 'history' : 'mydeck'); toast(['Workout deleted']); return;
   }
   if (e.target.closest('#clear-yes')) {
     // Remember when history was cleared so syncing doesn't bring old workouts back from other devices.
@@ -2272,9 +2331,11 @@ document.addEventListener('click', e => {
   if (e.target.closest('#del-no')) { render.delAcct = null; render(); return; }
   if (e.target.closest('#del-yes')) { deleteAccount(); return; }
   if (e.target.id === 'timer-lead') { setTimerPref('leadIn', e.target.checked); return; }
+  const hf = e.target.closest('.hp-fan'); if (hf) { fanFlip(hf); return; }
+  const hm = e.target.closest('[data-hmode]'); if (hm) { render.histMode = hm.dataset.hmode; render(); return; }
   const t = e.target.closest('[data-go]');
   if (!t || dealing) return;
-  if (t.dataset.go === 'hand') { render.handDate = t.dataset.date; render.confirmDelHand = false; }
+  if (t.dataset.go === 'hand') { render.handDate = t.dataset.date; render.confirmDelHand = false; render.handFrom = render.view === 'history' ? 'history' : 'mydeck'; }
   if (t.dataset.go === 'baseline' && render.view !== 'baseline') render.baseFrom = render.view;
   const motion = motionOn();
   if (motion && t.classList.contains('flipcard')) dealToFlip(t);
