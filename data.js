@@ -66,18 +66,20 @@ const RULES = {
     'Skip once and you get 0 points and the card goes to the bottom. Skip twice in a row and you lose points.',
     'Wildcards: the Finisher (Burpees, 15 pts) and Double Down (Doubles the next card).',
     "Finish all 52 cards with no skips for a +50 clean deck bonus. Half and Quick decks don't earn it.",
+    'Modifiers: Fatigue makes cards harder as you go, Beat the Clock races a timer. Both earn special card backs.',
   ],
   classic: [
     "Each card will feature the suit's applicable baseline exercise (push-up, sit-up, glute bridge, curl, squat).",
-    "Reps = the card's number. No baseline needed.",
+    "Reps = the card's number. No baseline needed. Rep intensity picks ½, 1 or 2 sets of each card.",
     'Scoring, skips and wildcards work the same as The Deck. The Finisher is 10 Burpees.',
+    'Fatigue adds +1 rep per level. Clean deck +50 for all 52 with no skips.',
   ],
   pyramid: [
     'Build your Pyramid: pick 1 to 5 peaks and a peak size (7 to 10). Every peak is the same size.',
     'Climb each peak from card 1 up to the top card, then back down to 1. One card per step.',
     'Suited: you pick a suit for each peak. Mixed: every step is a random suit. Monster: one peak of 10 where every step is that card from all five suits.',
     'Burpees wait at the top of one random peak. You find out which one when you get there.',
-    "Points = the card's number. No streak or clean bonuses. A skipped card is worth 0 and is gone.",
+    "Points = the card's number. No streak or +50 bonus, but a clean climb (3+ peaks with no skips, or the Monster) earns a clean card back. A skipped card is worth 0 and is gone.",
     'Fatigue doubles the top card of every peak. Beat the Clock still earns its time bonus.',
   ],
 };
