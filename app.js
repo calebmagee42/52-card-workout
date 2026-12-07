@@ -2184,7 +2184,7 @@ async function fanFlip(f) {
   const sub = $app.querySelector('header.top') || $app.querySelector('.hp-sub'), tiles = $app.querySelector('.hp-tiles');
   back.style.display = 'block'; const br = back.getBoundingClientRect(); if (!open) back.style.display = '';
   const gapTop = sub ? sub.getBoundingClientRect().bottom : br.top - 120, gapBot = tiles ? tiles.getBoundingClientRect().top : br.bottom + 120;
-  const s = Math.max(1, Math.min(2.6, (gapBot - gapTop - 44) / br.height)), dy = (gapTop + gapBot) / 2 - (br.top + br.height / 2);
+  const s = Math.max(1, Math.min(2.4, (gapBot - gapTop - 44) / br.height)), dy = (gapTop + gapBot) / 2 - (br.top + br.height / 2);
   const rot = c => c.style.transform, ease = 'cubic-bezier(.5,0,.3,1)', BIG = `translateY(${dy}px) scale(${s})`;
   const go = (el, k, o) => el.animate(k, Object.assign({ easing: ease, fill: 'forwards' }, o)).finished;
   if (!motionOn()) { f.classList.toggle('shown'); cards.forEach(c => c.style.visibility = open ? '' : 'hidden'); back.style.cssText = open ? '' : `display:block;transform:${BIG}`; return; }
