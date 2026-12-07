@@ -100,6 +100,13 @@ const MENU_BACK = 'cards/back-menu.svg';
 // h is a game or a saved hand: {fz, btc, clean}. clean is only known after the workout, so a game in play never has it.
 const fullDeck = h => h.mode === 'pyramid' || !h.total || h.total === 52;   // the Pyramid has its own clean rule
 const pctOf = h => (h && h.ws && h.ws.pct) || 100;
+// Rep intensity. The Deck scales reps by 75/100/125%. The Classic's reps are small, so the same three settings mean
+// ½, 1 or 2 sets of each card instead (the 75/100/125 value is kept so the badge chevrons stay 1/2/3).
+// Points follow the multiplier in both modes. rm = the mode whose reps are used (a Pyramid uses its deck's).
+const pctMul = (pct, rm) => { pct = pct || 100; return rm === 'classic' ? ({ 75: 0.5, 125: 2 }[pct] || 1) : pct / 100; };
+const pctTxt = (pct, rm) => { pct = pct || 100; return rm === 'classic' ? ({ 75: '½ sets', 125: '2 sets' }[pct] || '1 set') : `${pct}%`; };
+const pctReps = (pct, rm) => rm === 'classic' ? pctTxt(pct, rm) : `${pct || 100}% reps`;
+const repsModeOf = h => !h ? 'deck' : h.mode === 'pyramid' ? (h.pyr && h.pyr.deck) || 'deck' : h.mode || 'deck';
 const btcMinOf = h => !h || !h.btc ? 0 : typeof h.btc === 'number' ? h.btc : h.btc.min;
 function lookOf(h) {
   if (!h) return '';
@@ -140,7 +147,7 @@ function plateOf(h, short) {
   return `<span class="fzplate p-${look}${lit}"><i></i><span class="pn">${name}</span>${bits.length ? `<small>· ${bits.join(' · ')}</small>` : ''}<i></i></span>`;
 }
 // Tags without Fatigue (it gets the nameplate instead).
-const otherTags = h => wsTags(h && h.ws);   // the Flip card on the main menu
+const otherTags = h => wsTags(h && h.ws, repsModeOf(h));   // the Flip card on the main menu
 const cardImage = (id, mode) => (mode === 'classic' && id[0] !== 'W' ? `cards/classic/${id}.webp` : `cards/${id}.webp`);
 
 // Returns {main, sub} text for a card, with reps doubled when asked.
@@ -152,8 +159,9 @@ function cardLabel(id, b, doubled, mode, pct = 100, lvl = 0) {
   const x = doubled ? 2 : 1, k = pct / 100 * (mode === 'classic' ? 1 : 1 + lvl / 10);
   if (id === 'W2') return { main: 'NEXT CARD ×2', sub: 'Split into 2 sets if you need to' };
   if (mode === 'classic') {
-    if (id === 'W1') return { main: `${R(10 + lvl, pct) * x} BURPEES`, sub: `Step-back burpees${doubled ? ' · Doubled' : ''}` };
-    const r = R(c.n + lvl, pct) * x;
+    const cp = pctMul(pct, 'classic') * 100;
+    if (id === 'W1') return { main: `${R(10 + lvl, cp) * x} BURPEES`, sub: `Step-back burpees${doubled ? ' · Doubled' : ''}` };
+    const r = R(c.n + lvl, cp) * x;
     return { main: c.suit === 'A' ? `${r} @ ${showWt(b.lb)} ${unitName().toUpperCase()}` : `${r} REP${r === 1 ? '' : 'S'}`, sub: `${c.name} · Card ${c.n}${doubled ? ' · Doubled' : ''}` };
   }
   if (id === 'W1') {
@@ -217,12 +225,12 @@ function newGame(mode, lb, ws, wsFrom, fatigue, btcMin, pyr) {
 // intensity, and cut to a half or a quarter for a Half or Quick deck. The rest timer is off. Pausing stops the clock
 // but gives up the time bonus.
 const BTC_RATE = { 15: 5, 30: 2, 45: 1 };
-const btcMult = ws => { ws = wsNorm(ws); const f = { full: 1, half: 0.5, quick: 0.25 }[ws.size] || 1, parts = [];
-  if (ws.pct !== 100) parts.push(`${ws.pct}%`); if (f !== 1) parts.push(f === 0.5 ? '½ deck' : '¼ deck');
-  return { k: ws.pct / 100 * f, parts }; };
+const btcMult = (ws, rm) => { ws = wsNorm(ws); const f = { full: 1, half: 0.5, quick: 0.25 }[ws.size] || 1, parts = [];
+  if (ws.pct !== 100) parts.push(rm === 'classic' ? pctTxt(ws.pct, rm) : `${ws.pct}%`); if (f !== 1) parts.push(f === 0.5 ? '½ deck' : '¼ deck');
+  return { k: pctMul(ws.pct, rm) * f, parts }; };
 const btcLeft = g => { const b = g.btc; return b.stopped != null ? b.stopped : b.paused != null ? b.paused : Math.max(0, b.end - Date.now()); };
 // The time bonus line: "4 full min × 5 pts × 125%".
-const btcMath = (b, ws) => `${b.mins} full min × ${BTC_RATE[b.min]} pt${BTC_RATE[b.min] === 1 ? '' : 's'}${btcMult(ws).parts.map(x => ` × ${x}`).join('')}`;
+const btcMath = (b, ws, rm) => `${b.mins} full min × ${BTC_RATE[b.min]} pt${BTC_RATE[b.min] === 1 ? '' : 's'}${btcMult(ws, rm).parts.map(x => ` × ${x}`).join('')}`;
 
 // ---------- Fatigue (a per-workout switch on the Shuffled screen) ----------
 // Every 5 cards completed is one level (wildcards count; skips and repeat sets don't). Each level adds +10% reps in
@@ -236,7 +244,7 @@ function fzTick(g) {
 }
 
 // Points follow the rep intensity (Adjust settings): 125% reps = 125% points, rounded to the nearest point.
-const P = (g, v) => Math.round(v * ((g.ws && g.ws.pct) || 100) / 100);
+const P = (g, v) => Math.round(v * pctMul(g.ws && g.ws.pct, repsMode(g)));
 
 function suitBonus(seq) {
   const tail = (test) => { let k = 1; for (let i = seq.length - 1; i > 0 && test(seq[i - 1], seq[i]); i--) k++; return k; };
@@ -332,7 +340,7 @@ function finishGame(g) {
   if (g.btc) {
     const b = g.btc, left = btcLeft(g); b.stopped = left; b.paused = null;
     const cleared = g.deck.length === 0 && !b.out && left > 0, mins = Math.floor(left / 60000);
-    const bonus = cleared && !b.forfeit ? Math.round(mins * BTC_RATE[b.min] * btcMult(g.ws).k) : 0;
+    const bonus = cleared && !b.forfeit ? Math.round(mins * BTC_RATE[b.min] * btcMult(g.ws, repsMode(g)).k) : 0;
     if (bonus) { g.points += bonus; g.log.push({ id: 'BTC', pts: bonus, note: 'Beat the Clock', bonus: true }); }
     btc = { min: b.min, used: Math.round((b.min * 60000 - left) / 1000), left: Math.floor(left / 1000), mins, bonus, cleared, out: b.out, paused: b.forfeit };
   }
@@ -542,20 +550,20 @@ function buildDeck(ws) {
   return shuffle(ids.concat(wild));
 }
 // Short tags for anything that changes how hard or how big the workout is. Shown on the hand in history.
-function wsTags(ws) {
+function wsTags(ws, rm) {
   if (!ws) return [];
   ws = wsNorm(ws); const t = [];
   if (ws.size !== 'full') t.push(ws.size === 'half' ? 'Half deck' : 'Quick deck');
   const out = Object.keys(SUITS).filter(x => !ws.suits.includes(x));
   if (out.length) t.push(ws.suits.length <= 2 ? ws.suits.split('').map(x => SUIT_SHORT[x]).join(' + ') + ' only' : out.map(x => 'No ' + SUIT_SHORT[x]).join(' · '));
   if (!ws.wild) t.push('No wildcards');
-  if (ws.pct !== 100) t.push(`${ws.pct}% reps`);
+  if (ws.pct !== 100) t.push(pctReps(ws.pct, rm));
   if (ws.skips === 0) t.push('No skips'); else if (ws.skips > 0) t.push(`${ws.skips} skips max`);
   if (ws.lb) t.push(`${showWt(ws.lb)} ${unitName()} weights`);
   return t;
 }
 // A hand's tags: Fatigue (a modifier, kept apart from the per-workout settings) plus the settings' own tags.
-const handTags = h => (h && h.fz ? ['Fatigue'] : []).concat(h && h.btc ? [`BtC ${h.btc.min}`] : [], wsTags(h && h.ws));
+const handTags = h => (h && h.fz ? ['Fatigue'] : []).concat(h && h.btc ? [`BtC ${h.btc.min}`] : [], wsTags(h && h.ws, repsModeOf(h)));
 const tagLine = h => { const t = handTags(h); return t.length ? `<br><small class="wtag">${esc(t.join(' · '))}</small>` : ''; };
 function wsSummary(ws) {
   ws = wsNorm(ws);
@@ -886,8 +894,8 @@ const setPage = {
   },
   help() {
     $app.innerHTML = setTop('help') + `<section class="panel">
-      <button class="linkrow" data-set="rules"><span>How to play<small>Rules, scoring and wildcards</small></span><i>›</i></button>
-      <button class="linkrow" data-set="feedback"><span>Send feedback<small>Tell us what to fix or add</small></span><i>›</i></button></section>`;
+      <button class="linkrow" data-set="rules"><span>How to Play<small>Rules, scoring, modes and card backs</small></span><i>›</i></button>
+      <button class="linkrow" data-set="feedback"><span>Send Feedback<small>Tell us what to fix or add</small></span><i>›</i></button></section>`;
   },
   rules() {
     $app.innerHTML = `<header class="top"><button class="back" data-set="help">‹ Help</button><h1>How to Play</h1><p class="muted">The short version of the rulebook.</p></header>${RULES_HTML}`;
@@ -913,7 +921,7 @@ const RULES_HTML = `
     <li><b>Suit streak:</b> 3 or more cards of the same suit in a row. +5 for the 3rd, +10 for the 4th, +15 for the 5th, and so on.</li>
     <li><b>Run:</b> 3 or more cards going up by one in a row (any suits). Same +5, +10, +15 ladder.</li>
     <li><b>Suit Run:</b> a run in one suit. Scores double (+10, +20, +30…) and replaces the streak and run bonus.</li>
-    <li><b>Clean deck:</b> all 52 cards with no skips. +50. Half and Quick decks don't earn it.</li></ul></section>
+    <li><b>Clean deck:</b> all 52 cards, no skips, in The Deck or The Classic. +50. Half and Quick decks don't earn it.</li></ul></section>
   <section class="panel rules"><h2>Skips</h2>
     <ul><li>Skip a card: 0 points, and it goes to the bottom of the deck.</li>
     <li>Skip 2 or more in a row: you lose half the total of those cards' numbers, rounded up.</li>
@@ -923,7 +931,17 @@ const RULES_HTML = `
     <li><b>Double Down</b>: the next card's reps and points are doubled. You can split it into 2 sets. If it's the last card, repeat the card you just did. Skipping the doubled card loses the double.</li>
     <li>Wildcards don't break or add to streaks and runs.</li></ul></section>
   <section class="panel rules"><h2>The Classic</h2>
-    <p>No baseline test. Every card is its suit's benchmark move and the reps are the card's number. Pick your curl weight before you start. The Finisher is 10 burpees. Scoring is the same as The Deck.</p></section>`;
+    <p>No baseline test. Every card is its suit's benchmark move and the reps are the card's number. Pick your curl weight before you start. The Finisher is 10 burpees. Scoring is the same as The Deck. Fatigue adds +1 rep per level. Rep intensity is ½, 1 or 2 sets.</p></section>
+  <section class="panel rules"><h2>The Pyramid</h2>
+    <ul>${RULES.pyramid.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>
+  <section class="panel rules"><h2>Workout Settings</h2>
+    <p>Set these in Advanced Settings before you start. Deck size: Full (52), Half (26) or Quick (13). Rep intensity: 75%, 100% or 125% of your reps (The Classic: ½, 1 or 2 sets), and points scale with it. Skip limit, rest timer between cards, wildcards in or out, and which suits to play. Save a setup to reuse it from Quick Settings.</p></section>
+  <section class="panel rules"><h2>Fatigue</h2>
+    <p>Every 5 cards you complete, you go up a level, with no cap. Each level adds 10% to your reps (The Classic: +1 rep) and +1 point to every card. Wildcards count toward a level and skips don't. Skip 2 or more in a row and you drop a level. In the Pyramid, Fatigue doubles the top card of each peak instead.</p></section>
+  <section class="panel rules"><h2>Beat the Clock</h2>
+    <p>Pick 15, 30 or 45 minutes. The rest timer is off. When time runs out, the workout ends. Finish the deck first and every full minute left earns a bonus: +5 a minute (15), +2 (30) or +1 (45). That's multiplied by your rep intensity, halved for a Half deck and quartered for a Quick deck. Pausing the clock gives up the bonus.</p></section>
+  <section class="panel rules"><h2>Card Backs</h2>
+    <p>Every workout saves a card back that shows how it went. Fatigue: iron. Beat the Clock: copper. Both: titanium (Gauntlet). A clean deck (all 52, no skips) upgrades it: platinum, Damascus with Fatigue, brass with Beat the Clock, Blackout with both. The badge at the top shows your rep intensity (1 to 3 chevrons). On Beat the Clock backs, the inner band fills more the less time you chose, and at 15 minutes the plate lights up. Rumor has it there's one card nobody's seen yet…</p></section>`;
 // Workout timer preferences live on this device (with the rest of the local data; guests keep them until the app closes).
 function timerPref() { db.prefs = db.prefs || {}; return Object.assign({ style: 'full', leadIn: true }, db.prefs.timer); }
 function setTimerPref(k, v) { db.prefs = db.prefs || {}; db.prefs.timer = Object.assign(timerPref(), { [k]: v }); save(); render(); }
@@ -1447,7 +1465,7 @@ function setup() {
   const row = (label, inner, sub = '') => `<div class="wsrow"><b>${label}${sub ? ` <small>${sub}</small>` : ''}</b>${inner}</div>`;
   const sec = (k, title, sum, body) => `<button class="acc${render.wsSec === k ? ' open' : ''}" data-wsec="${k}"><span><b>${title}</b><small>${sum}</small></span><i>›</i></button>${render.wsSec === k ? `<div class="accbody">${body}</div>` : ''}`;
   const lbNow = ws.lb || defLb;
-  const tags = wsTags(ws);
+  const tags = wsTags(ws, lbm);
   const settingsPanel = `<section class="panel wspanel">
     ${render.btc ? sec('rest', 'Rest &amp; Timers', `Rest off (Beat the Clock) · auto-start ${ws.auto ? 'on' : 'off'}`,
       `<div class="lockbanner"><span class="lbic">${CLOCK_ICON}</span><span><b>Rest timer is off</b><small>Beat the Clock is on. Turn it off in Modifiers to use a rest timer.</small><button class="lblink" id="go-mods">Go to Modifiers ›</button></span></div>`
@@ -1461,17 +1479,17 @@ function setup() {
       row('Suits in play', `<div class="wchips">${Object.keys(SUITS).map(x => `<button class="${ws.suits.includes(x) ? '' : 'off'}" style="color:${SUITS[x].color}" data-wsuit="${x}">${SUITS[x].symbol}<small>${SUIT_SHORT[x]}</small></button>`).join('')}</div>`, `${ws.suits.length} of 5`)
       + row('Deck size', seg('size', [['full', `Full ${deckCount(ws, 'full')}`], ['half', `Half ${deckCount(ws, 'half')}`], ['quick', `Quick ${deckCount(ws, 'quick')}`]], 'seg3'))
       + tog('wild', 'Wildcards', 'Finisher and Double Down'))}
-    ${sec('challenge', 'Challenge', `${showWt(lbNow || 0)} ${unitName()} · ${ws.pct}% reps · ${ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : ws.skips + ' skips'}`,
+    ${sec('challenge', 'Challenge', `${showWt(lbNow || 0)} ${unitName()} · ${pctReps(ws.pct, lbm)} · ${ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : ws.skips + ' skips'}`,
       (pyr ? row('Deck', `<div class="seg"><button class="${pyr.deck === 'deck' ? 'on' : ''}" data-pyr="deck" data-val="deck">The Deck</button><button class="${pyr.deck === 'classic' ? 'on' : ''}" data-pyr="deck" data-val="classic">The Classic</button></div>
         <p class="muted small pyrnote">The Deck: 10 exercises per suit, reps from your baseline. The Classic: one move per suit, reps = card number.</p>`, 'sets how reps work') : '')
       + `<div class="switch static"><span>Dumbbell weight<small>${ws.lb ? `Usually ${showWt(defLb)} ${unitName()}` : lbm === 'classic' ? 'The weight you picked for this workout' : 'Your baseline weight'}</small></span>
         <div class="wstep"><button data-wstep="-1" aria-label="Lighter">−</button><b>${showWt(lbNow || 0)} ${unitName()}</b><button data-wstep="1" aria-label="Heavier">+</button></div></div>`
-      + row('Rep intensity', seg('pct', [[75, '75%'], [100, '100%'], [125, '125%']], 'seg3'), 'points scale too')
+      + row('Rep intensity', seg('pct', lbm === 'classic' ? [[75, '½ sets'], [100, '1 set'], [125, '2 sets']] : [[75, '75%'], [100, '100%'], [125, '125%']], 'seg3'), 'points scale too')
       + row('Skip limit', seg('skips', [[-1, 'Unlimited'], [3, '3'], [0, 'None']], 'seg3')))}
     ${tags.length ? `<p class="wstagnote">This hand will be tagged <b>${esc(tags.join(' · '))}</b> in your history.</p>` : ''}
     ${custom || from ? '<button class="wsreset" data-qs="normal">Back to Normal</button>' : ''}</section>`;
   // Modifiers: Fatigue and Beat the Clock. Switches for this workout only (not part of quick settings), folded up by default.
-  const em = '<em>+PTS</em>', mul = btcMult(ws);
+  const em = '<em>+PTS</em>', mul = btcMult(ws, lbm);
   const modSum = [render.fz ? 'Fatigue on' : '', render.btc ? `BtC ${render.btc} min` : ''].filter(Boolean).join(' · ') || 'Fatigue and Beat the Clock are off';
   const modsPanel = `<section class="panel mods"><button class="acc${render.modOpen ? ' open' : ''}" id="mods-acc"><span><b class="ttl">Modifiers</b><small class="ttlsub">${modSum}</small></span><i>›</i></button>
     ${render.modOpen ? `<label class="switch"><span><b>Fatigue ${em}</b><small>${pyr ? 'Do the top card of every peak twice' : `Every 5 cards: ${mode === 'classic' ? '+1 rep' : 'reps +10%'} and +1 point per card`}</small></span><input type="checkbox" data-fz="1"${render.fz ? ' checked' : ''}><i></i></label>
@@ -1497,7 +1515,7 @@ function setup() {
     <div class="pyrprev${pyr.kind === 'monster' ? ' mon' : ''}">${prevPyr}</div>
     <p class="pyrsum"><b>${nCards} cards</b> · ${pyrSum}</p>
     <div class="pyrdeck"><span>Deck: <b>${pyr.deck === 'classic' ? 'The Classic' : 'The Deck'}</b> <small>(${pyr.deck === 'classic' ? 'reps = card number' : 'baseline reps'})</small></span><button class="lblink" id="pyr-deck">Change ›</button></div></section>` : '';
-  const qsum = pyr ? [pyrName(pyr), ws.wild ? 'burpees on' : 'no burpees', ws.rest ? `rest ${ws.rest}s between ${ws.restAt}` : 'no rest timer'].concat(ws.pct !== 100 ? [`${ws.pct}% reps`] : [],
+  const qsum = pyr ? [pyrName(pyr), ws.wild ? 'burpees on' : 'no burpees', ws.rest ? `rest ${ws.rest}s between ${ws.restAt}` : 'no rest timer'].concat(ws.pct !== 100 ? [pctReps(ws.pct, lbm)] : [],
     [ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : `${ws.skips} skips`], ws.lb ? [`${showWt(ws.lb)} ${unitName()}`] : []).join(' · ') : wsSummary(ws);
   $app.innerHTML = `
     <header class="top shead"><div><small>${MODES[mode].name}</small><h1>Shuffled</h1><p>${pyr ? 'Climb to the peak.' : 'Cut the deck. Begin.'}</p></div>
@@ -1712,13 +1730,13 @@ function play() {
   const lab = cardLabel(id, g.baseline, dbl, RM, ws.pct, L);
   // The card's line under the reps spells out anything changing them: Fatigue's level and the rep intensity
   // (applied in that order, then Double Down), plus what the card is worth.
-  const inten = ws.pct !== 100 ? ` × ${ws.pct}%` : '';
+  const inten = ws.pct !== 100 ? ` × ${pctTxt(ws.pct, RM)}` : '';
   if (id !== 'W2' && ((g.fz && L) || inten)) {
     const worth = P(g, (c.value + L) * (dbl ? 2 : 1));
     const base = id === 'W1' ? (RM === 'classic' ? 10 : 0) : c.n;
     let add;
     if (RM === 'classic') add = L ? (inten ? `(${base} + ${L} fatigue)${inten}` : `${base} + ${L} fatigue`) : `${base}${inten}`;
-    else add = [L ? `+${L * 10}% fatigue` : '', inten ? `${ws.pct}% reps` : ''].filter(Boolean).join(' · ');
+    else add = [L ? `+${L * 10}% fatigue` : '', inten ? pctReps(ws.pct, RM) : ''].filter(Boolean).join(' · ');
     lab.sub = `${add}${dbl ? ' · doubled' : ''} · worth ${worth} pt${worth === 1 ? "" : "s"}`;
   }
   const left = g.deck.length - 1;
@@ -2067,7 +2085,7 @@ function results() {
   const bonus = r.log.filter(l => l.bonus && l.pts !== 0);
   // The gold line under the title: mode and settings. Fatigue and Beat the Clock are left to the nameplate below it.
   const rtags = (r.pyr ? [pyrName(r.pyr)] : []).concat(otherTags(r));
-  const bmath = l => l.id === 'BTC' && r.btc ? `<small class="bm">${Timer.fmt(r.btc.left)} left → ${esc(btcMath(r.btc, r.ws))}</small>` : '';
+  const bmath = l => l.id === 'BTC' && r.btc ? `<small class="bm">${Timer.fmt(r.btc.left)} left → ${esc(btcMath(r.btc, r.ws, repsModeOf(r)))}</small>` : '';
   $app.innerHTML = `
     <header class="top rhead"><img class="rback" src="${backOf(r.mode || 'deck', r)}" alt=""><h1>Workout Complete</h1>
       <small class="rk">${esc([modeName(r)].concat(rtags).join(' · '))}</small>${lookOf(r) ? `<div class="fzwrap">${plateOf(r)}</div>` : '<div class="rorn"><i></i><b>✦</b><i></i></div>'}</header>
@@ -2090,7 +2108,7 @@ function results() {
 function btcPanel(r) {
   const b = r.btc, total = b.min * 60, w = Math.min(100, Math.round(b.used / total * 100));
   const why = b.out ? 'Clear the deck before time runs out to earn it' : b.paused ? 'The clock was paused, so there is no time bonus'
-    : !b.cleared ? 'Clear the whole deck to earn it' : esc(btcMath(b, r.ws));
+    : !b.cleared ? 'Clear the whole deck to earn it' : esc(btcMath(b, r.ws, repsModeOf(r)));
   return `<section class="panel btcp"><h2>Beat the Clock · ${b.min} min</h2><div class="tbar${b.out ? ' out' : ''}"><i style="width:${b.out ? 100 : w}%"></i></div>
     <div class="tlbl"><span>${Timer.fmt(b.used)} used</span><span>${b.out ? 'Time ran out' : `${Timer.fmt(b.left)} left`}</span></div>
     <div class="row last"><span>Time bonus<small>${why}</small></span><b>${b.bonus ? '+' + b.bonus : 0}</b></div></section>`;
@@ -2098,7 +2116,7 @@ function btcPanel(r) {
 // The moment the deck is cleared in time: minutes left, the bonus math and the total.
 function btcClearedPop(r) {
   const m = document.getElementById('modal'); if (!m) return;
-  const b = r.btc, parts = btcMult(r.ws).parts;
+  const b = r.btc, parts = btcMult(r.ws, repsModeOf(r)).parts;
   Sfx.play('bonus', 0.3);
   m.innerHTML = `<div class="modal fzmodal" id="tb-bg"><div class="fzpop tbpop"><small>Deck cleared</small><b>${Timer.fmt(b.left)} left</b><p>You beat the clock!</p>
     <div class="tbmath"><span>${b.mins} min</span><i>×</i><span>${BTC_RATE[b.min]} pt${BTC_RATE[b.min] === 1 ? '' : 's'}</span>${parts.map(x => `<i>×</i><span>${x}</span>`).join('')}</div>
@@ -2112,7 +2130,7 @@ function askSaveSheet(r, asNew) {
   const m = document.getElementById('modal'); if (!m) return;
   const from = r.ws && db.game == null && r.wsFrom ? wsSet(r.wsFrom) : null;
   const done = msg => { r.ask = null; save(); m.innerHTML = ''; if (msg) toast([msg]); };
-  const pills = wsTags(r.ws).concat(r.ws.rest ? [`Rest ${r.ws.rest}s`] : [], r.ws.rest && r.ws.chime ? ['Chime on'] : [], r.ws.auto ? ['Auto-start'] : []);
+  const pills = wsTags(r.ws, repsModeOf(r)).concat(r.ws.rest ? [`Rest ${r.ws.rest}s`] : [], r.ws.rest && r.ws.chime ? ['Chime on'] : [], r.ws.auto ? ['Auto-start'] : []);
   if (r.ask === 'update' && from && !asNew) {
     m.innerHTML = `<div class="modal"><div class="sheet wsheet"><h2>You changed "${esc(from.name)}"</h2>
       <p class="muted small center">Keep these changes for next time?</p><div class="wpills">${pills.map(x => `<span>${esc(x)}</span>`).join('')}</div>
@@ -2122,7 +2140,7 @@ function askSaveSheet(r, asNew) {
     m.querySelector('#as-no').onclick = () => done();
     return;
   }
-  const guess = (wsTags(r.ws).slice(0, 2).join(' · ') || (r.ws.rest ? `Rest ${r.ws.rest}s` : 'My setup')).slice(0, 24);
+  const guess = (wsTags(r.ws, repsModeOf(r)).slice(0, 2).join(' · ') || (r.ws.rest ? `Rest ${r.ws.rest}s` : 'My setup')).slice(0, 24);
   m.innerHTML = `<div class="modal"><div class="sheet wsheet"><h2>Save These Settings?</h2>
     <p class="muted small center">You changed the settings for this workout. Save them to use again with one tap.</p>
     <div class="wpills">${pills.map(x => `<span>${esc(x)}</span>`).join('')}</div>
