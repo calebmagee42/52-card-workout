@@ -537,15 +537,15 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .fzplate { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; padding: 5px 14px; border-radius: 7px; border: 2px solid #24282c;
   background: linear-gradient(135deg, #b9bec4, #6e747b 35%, #9aa0a7 55%, #3e4349); color: #1d2024; font: 700 12px/1.2 Arial, sans-serif; letter-spacing: 3px;
   box-shadow: 0 3px 8px rgba(0,0,0,.4); white-space: nowrap; }
-.fzplate small { font-size: 10px; letter-spacing: 1px; opacity: .85; }
+.fzplate small { font-size: 10px; letter-spacing: 1px; }
 .fzplate i { width: 7px; height: 7px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #eef0f2, #8d939a 45%, #2c3035); }
 .row .fzplate { margin-top: 4px; padding: 3px 8px; gap: 5px; font-size: 9px; letter-spacing: 2px; box-shadow: 0 2px 4px rgba(0,0,0,.3); }
 .row .fzplate small { font-size: 8px; letter-spacing: .5px; }
 .row .fzplate i { width: 5px; height: 5px; }
 .fzwrap.left { text-align: left; }
-.fzplate.p-cu { border-color: #3a1a09; color: #3a1a09; background: linear-gradient(135deg, #f2b98e, #a5592f 35%, #d98b5c 55%, #5c2c12); }
+.fzplate.p-cu { border-color: #3a1a09; color: #3a1a09; background: linear-gradient(135deg, #f6c7a2, #c97a4a 35%, #e6a275 55%, #8a4a26); }
 .fzplate.p-cu i { background: radial-gradient(circle at 35% 35%, #ffe2cc, #b8693c 45%, #43200c); }
-.fzplate.p-ti { border-color: #16183a; color: #16183a; background: linear-gradient(135deg, #e3d6ff, #4b5fb0 35%, #c08fe0 55%, #24306a); }
+.fzplate.p-ti { border-color: #16183a; color: #16183a; background: linear-gradient(135deg, #ece3ff, #8f9ae0 35%, #d4b3f0 55%, #6370b8); }
 .fzplate.p-ti i { background: radial-gradient(circle at 35% 35%, #f4eeff, #7f78cc 45%, #1e1d48); }
 .fzplate.p-dm { border-color: #121315; color: #121315; background: repeating-linear-gradient(100deg, rgba(255,255,255,.22) 0 2px, transparent 2px 7px), linear-gradient(135deg, #d9dde2, #6d747c 35%, #b3b9c0 55%, #3a3f45); }
 .fzplate.p-br { border-color: #3d2c0a; color: #3d2c0a; background: linear-gradient(135deg, #f3dc8f, #b08a2e 35%, #e2c26a 55%, #6e5214); }
@@ -715,3 +715,50 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 /* Results: Main Menu sits on the felt like Begin on Shuffled */
 .rfoot { margin: 12px 0 0; }
 .top + .banner { margin-top: 12px; }   /* guest note on MyDeck no longer touches the header */
+
+/* Nameplates everywhere: words centered on the plate (letter-spacing no longer pads the right side), every word fully dark on
+   light metal and fully bright on dark plates, and at 15 min Beat the Clock the words glow like they do on the card back. */
+.fzplate { justify-content: center; text-shadow: 0 1px 0 rgba(255,255,255,.35); }
+.fzplate .pn { margin-right: -3px; }
+.fzplate small, .lrow .fzplate small, .row .fzplate small { margin-left: 6px; margin-right: -1px; opacity: 1; font-weight: 700; }
+.fzplate > small { color: inherit !important; }   /* plate text never takes a muted grey from the row it sits in */
+.fzplate:not(.p-bo):not(.p-gx) { color: #000; }
+.fzplate.p-bo, .fzplate.p-gx { text-shadow: none; }
+.row .fzplate .pn, .lrow .fzplate .pn { margin-right: -2px; }
+.row .fzplate small, .lrow .fzplate small { margin-left: 4px; margin-right: 0; }
+.fzplate.lit, .fzplate.lit:not(.p-bo):not(.p-gx) { color: #fff; }
+.fzplate.lit.p-cu { text-shadow: 0 0 2px rgba(0,0,0,.7), 0 0 5px #ff9a4a, 0 0 10px #ff9a4a; }
+.fzplate.lit.p-ti { text-shadow: 0 0 2px rgba(0,0,0,.7), 0 0 5px #9d7dff, 0 0 10px #9d7dff; }
+.fzplate.lit.p-br { text-shadow: 0 0 2px rgba(0,0,0,.7), 0 0 5px #ffcf5a, 0 0 10px #ffcf5a; }
+.fzplate.lit.p-bo { text-shadow: 0 0 5px #ffd36a, 0 0 10px #ffd36a; }
+.fzplate.lit.p-gx { text-shadow: 0 0 5px #b89bff, 0 0 10px #b89bff; }
+
+/* Workout History (ledger): mode chips, week headers with totals, one tappable row per workout, baseline tests panel */
+.hchips { display: flex; gap: 8px; margin: 12px 0 2px; overflow-x: auto; scrollbar-width: none; }
+.hchips button { flex: none; padding: 7px 14px; border-radius: 20px; background: rgba(0,0,0,.25); color: var(--on-felt); border: 1px solid rgba(200,162,74,.5);
+  font-family: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
+.hchips button.on { background: var(--gold); color: #1d1a15; border-color: var(--gold); }
+.hweek { display: flex; justify-content: space-between; align-items: baseline; margin: 18px 2px 8px; font: 700 12px system-ui, sans-serif; letter-spacing: 3px;
+  text-transform: uppercase; color: var(--gold); }
+.hweek em { font-style: normal; font-weight: 600; letter-spacing: 1px; color: var(--on-felt-muted); }
+.lrow { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 10px; padding: 10px 12px; border: 0; border-radius: 14px; background: var(--panel);
+  color: var(--ink); text-align: left; font: inherit; box-shadow: 0 6px 18px rgba(0,0,0,.28); cursor: pointer; }
+.lrow img { flex: none; width: 40px; border-radius: 4px; transform: rotate(-5deg); box-shadow: 0 3px 6px rgba(0,0,0,.3); }
+.lrow .mid { flex: 1; min-width: 0; }
+.lrow .mid b { display: block; font: 700 16px Georgia, serif; }
+.lrow .mid small { display: block; color: var(--muted); font-size: 13px; }
+.lrow .fzplate { margin-top: 6px; padding: 4px 9px; gap: 5px; font-size: 9.5px; letter-spacing: 2px; box-shadow: 0 2px 4px rgba(0,0,0,.3); }
+.lrow .fzplate small { font-size: 9px; letter-spacing: .5px; }
+.lrow .fzplate i { width: 5px; height: 5px; }
+.lrow .pts { flex: none; text-align: right; }
+.lrow .pts b { display: block; font: 700 24px/1 Georgia, serif; }
+.lrow .pts small { font: 700 9px system-ui, sans-serif; letter-spacing: 2px; color: var(--gold-dark); }
+.lrow > i { flex: none; font-style: normal; color: var(--gold-dark); font-size: 20px; }
+.blrow { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.blrow:first-child { border-top: 0; padding-top: 0; }
+.blrow > b { flex: none; width: 52px; font: 700 15px Georgia, serif; }
+.blrow > span { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; text-align: center; }
+.blrow i { font-style: normal; font: 700 17px Georgia, serif; }
+.blrow i small { display: block; font: 700 9px system-ui, sans-serif; letter-spacing: 1px; color: var(--gold-dark); }
+.blrow i em { display: block; font: 600 10px system-ui, sans-serif; font-style: normal; color: var(--muted); }
+.lrow .fzplate small { top: .5px; }
