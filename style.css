@@ -762,3 +762,8 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .blrow i small { display: block; font: 700 9px system-ui, sans-serif; letter-spacing: 1px; color: var(--gold-dark); }
 .blrow i em { display: block; font: 600 10px system-ui, sans-serif; font-style: normal; color: var(--muted); }
 .lrow .fzplate small { top: .5px; }
+
+/* Hand page: the earned card back the fanned hand flips into (tap the hand) */
+.hp-fan { cursor: pointer; }
+.hp-back { display: none; position: absolute; left: 50%; bottom: 0; width: 62px; height: 88px; margin-left: -31px; border-radius: 5px;
+  transform-origin: 50% 50%; box-shadow: 0 6px 16px rgba(0,0,0,.45); pointer-events: none; }

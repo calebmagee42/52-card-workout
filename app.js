@@ -2172,6 +2172,43 @@ function hand() {
   requestAnimationFrame(centerFan);
   if (render.confirmDelHand) requestAnimationFrame(() => { const p = document.getElementById('hand-del-panel'); if (p) p.scrollIntoView({ block: 'center' }); });
 }
+// Hand page: tap the fanned hand and it gathers, flips over and grows into the card back this workout earned.
+// Tap again and the back flips to the face and the hand fans out again.
+let fanBusy = false;
+async function fanFlip(f) {
+  const h = db.history.find(x => x.date === render.handDate); if (!h || fanBusy) return;
+  const cards = [...f.querySelectorAll('.hp-c')], top = cards[cards.length - 1], open = f.classList.contains('shown');
+  let back = f.querySelector('.hp-back');
+  if (!back) { back = document.createElement('img'); back.className = 'hp-back'; back.alt = ''; back.src = backOf(h.mode || 'deck', h); f.appendChild(back); }
+  // Grow the back into the open space between the title plate and the stat tiles, centred in it.
+  const sub = $app.querySelector('header.top') || $app.querySelector('.hp-sub'), tiles = $app.querySelector('.hp-tiles');
+  back.style.display = 'block'; const br = back.getBoundingClientRect(); if (!open) back.style.display = '';
+  const gapTop = sub ? sub.getBoundingClientRect().bottom : br.top - 120, gapBot = tiles ? tiles.getBoundingClientRect().top : br.bottom + 120;
+  const s = Math.max(1, Math.min(2.6, (gapBot - gapTop - 44) / br.height)), dy = (gapTop + gapBot) / 2 - (br.top + br.height / 2);
+  const rot = c => c.style.transform, ease = 'cubic-bezier(.5,0,.3,1)', BIG = `translateY(${dy}px) scale(${s})`;
+  const go = (el, k, o) => el.animate(k, Object.assign({ easing: ease, fill: 'forwards' }, o)).finished;
+  if (!motionOn()) { f.classList.toggle('shown'); cards.forEach(c => c.style.visibility = open ? '' : 'hidden'); back.style.cssText = open ? '' : `display:block;transform:${BIG}`; return; }
+  fanBusy = true;
+  try {
+    if (!open) {
+      await Promise.all(cards.map(c => go(c, [{ transform: rot(c) }, { transform: 'rotate(0deg)' }], { duration: 420 })));
+      cards.slice(0, -1).forEach(c => c.style.visibility = 'hidden');
+      await go(top, [{ transform: 'rotate(0deg) scaleX(1)' }, { transform: 'rotate(0deg) scaleX(0.001)' }], { duration: 160, easing: 'cubic-bezier(.6,0,1,1)' });
+      top.style.visibility = 'hidden'; back.style.display = 'block';
+      await go(back, [{ transform: 'scale(1) scaleX(0.001)' }, { transform: `translateY(${dy * .4}px) scale(1.15) scaleX(1)`, offset: .45 }, { transform: BIG }], { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      f.classList.add('shown');
+    } else {
+      await go(back, [{ transform: BIG }, { transform: `translateY(${dy * .4}px) scale(1.15) scaleX(1)`, offset: .6 }, { transform: 'scale(1) scaleX(0.001)' }], { duration: 460, easing: 'cubic-bezier(.5,0,.8,.6)' });
+      back.style.display = ''; back.getAnimations().forEach(x => x.cancel());
+      top.style.visibility = '';
+      await go(top, [{ transform: 'rotate(0deg) scaleX(0.001)' }, { transform: 'rotate(0deg) scaleX(1)' }], { duration: 160, easing: 'cubic-bezier(0,0,.4,1)' });
+      cards.forEach(c => c.style.visibility = '');
+      await Promise.all(cards.map(c => go(c, [{ transform: 'rotate(0deg)' }, { transform: rot(c) }], { duration: 480, easing: 'cubic-bezier(.3,1.3,.5,1)' })));
+      cards.forEach(c => c.getAnimations().forEach(x => x.cancel()));
+      f.classList.remove('shown');
+    }
+  } finally { fanBusy = false; }
+}
 // Centre the fanned hand in the open space between the title and the stat tiles.
 function centerFan() {
   const f = $app.querySelector('.hp-fan'), a = $app.querySelector('.hp-sub'), b = $app.querySelector('.hp-tiles');
@@ -2292,6 +2329,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('#del-no')) { render.delAcct = null; render(); return; }
   if (e.target.closest('#del-yes')) { deleteAccount(); return; }
   if (e.target.id === 'timer-lead') { setTimerPref('leadIn', e.target.checked); return; }
+  const hf = e.target.closest('.hp-fan'); if (hf) { fanFlip(hf); return; }
   const hm = e.target.closest('[data-hmode]'); if (hm) { render.histMode = hm.dataset.hmode; render(); return; }
   const t = e.target.closest('[data-go]');
   if (!t || dealing) return;
