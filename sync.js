@@ -10,7 +10,7 @@ window.Sync = (() => {
   try { client = supabase.createClient(SB_URL, SB_KEY); } catch (e) { return null; }
 
   const errText = e => [e && e.code, e && (e.message || e.error_description || String(e))].filter(Boolean).join(' ');
-  const sig = () => JSON.stringify([db.baselines, db.history, db.clearedAt, db.baselinesFrom, db.workoutSets, db.deletedWorkouts, db.rulesSeen]);
+  const sig = () => JSON.stringify([db.baselines, db.history, db.clearedAt, db.baselinesFrom, db.workoutSets, db.deletedWorkouts, db.rulesSeen, db.trophies]);
   const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   function union(local, remote) {
     const map = new Map();
@@ -41,6 +41,10 @@ window.Sync = (() => {
       for (const x of [...(remote.workoutSets || []), ...(db.workoutSets || [])]) if (x && x.id && (!sets.has(x.id) || (x.at || '') >= (sets.get(x.id).at || ''))) sets.set(x.id, x);
       if (sets.size) db.workoutSets = [...sets.values()];
       if (remote.rulesSeen) db.rulesSeen = true;
+      // Trophies are never taken away: keep every one either side has, with the earliest date.
+      const tro = { ...(remote.trophies || {}) };
+      for (const [k, v] of Object.entries(db.trophies || {})) if (!tro[k] || v < tro[k]) tro[k] = v;
+      if (Object.keys(tro).length) db.trophies = tro;
       try { localStorage.setItem(STORE, JSON.stringify(db)); } catch (e) {}
       busy = false;
       await push(true);
@@ -56,7 +60,7 @@ window.Sync = (() => {
     busy = true;
     try {
       const { error } = await client.from('user_data').upsert({
-        user_id: user.id, data: { baselines: db.baselines, history: db.history, clearedAt: db.clearedAt || null, deletedWorkouts: db.deletedWorkouts || [], baselinesFrom: db.baselinesFrom || null, workoutSets: db.workoutSets || [], rulesSeen: !!db.rulesSeen }, updated_at: new Date().toISOString(),
+        user_id: user.id, data: { baselines: db.baselines, history: db.history, clearedAt: db.clearedAt || null, deletedWorkouts: db.deletedWorkouts || [], baselinesFrom: db.baselinesFrom || null, workoutSets: db.workoutSets || [], rulesSeen: !!db.rulesSeen, trophies: db.trophies || {} }, updated_at: new Date().toISOString(),
       });
       if (error) throw error;
       lastSig = s; status = 'Synced ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });

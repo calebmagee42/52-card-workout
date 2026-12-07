@@ -615,7 +615,9 @@ const suitDots = () => Object.values(SUITS).map(s => `<span style="color:${s.col
 function render() {
   if (render.lock) { render.later = true; return; }   // a transition owns the screen; redraw when it's done
   const view = render.view || (db.game ? 'play' : 'menu');
-  ({ menu, flip, mydeck, settings, home, classic, pyramid, baseline, setup, play, results, history, hand })[view]();
+  document.body.classList.toggle('wood', view === 'trophies');
+  document.body.classList.toggle('wood-dim', view === 'trophies' && !!render.trophy && !(db.trophies || {})[render.trophy]);
+  ({ menu, flip, mydeck, settings, home, classic, pyramid, baseline, setup, play, results, history, hand, trophies })[view]();
   window.scrollTo(0, 0);
   Awake.set(view === 'play' && pref().awake);
 }
@@ -625,6 +627,7 @@ function go(view) {
   document.querySelectorAll('.btc-ov').forEach(x => x.remove());
   if (typeof Rest !== 'undefined') Rest.stop();
   if (view !== 'settings') { render.setPage = null; render.delAcct = null; }
+  if (view !== 'trophies') render.trophy = null;
   render.view = view; render.confirmClear = false; render();
 }
 // Keep the screen on during a workout (Settings > Workout). Phones drop the lock when the app is hidden, so take it again on return.
@@ -779,11 +782,13 @@ function mydeck() {
     ${playerCard()}
     <div class="sect"><h2>Recent Hands</h2>${h.length ? '<button class="linkbtn" data-go="history">See All ›</button>' : ''}</div>
     ${hand ? `<div class="hand">${hand}</div>` : '<p class="muted small onfelt">No workouts yet. Tap Flip on the menu to start one.</p>'}
-    <section class="panel"><h2>Baseline Progress</h2>
+    <div class="sect"><h2>Baseline Progress</h2></div>
+    <section class="panel">
       ${b ? `<p class="muted small sub">${bs.length > 1 ? `Since your first test (${new Date(first.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })})` : 'Your first test. Changes show after your next one.'}</p>
         <div class="prog">${moves.map(([l, k]) => `<div><small>${l}</small><b>${b[k]}</b>${k === 'curl' ? `<em>@${showWt(b.lb)}${unitName()}</em>` : ''}${delta(k)}</div>`).join('')}</div>
         <button class="due" data-go="baseline"><span>${left > 0 ? `Retest due in ${left} day${left === 1 ? '' : 's'}` : 'Retest due now'}</span><span>›</span></button>`
       : '<p class="muted small">No baseline yet. You take it the first time you play The Deck.</p>'}</section>
+    ${trophyShelf()}
     ${render.confirmClear ? `<section class="panel confirm"><h2>Are You Sure?</h2>
         <p class="small">This deletes all ${h.length} workout${h.length === 1 ? '' : 's'} and resets your career stats. Your baselines are kept. This can't be undone.</p>
         <button class="btn danger" id="clear-yes">Yes, Delete All Workouts</button><button class="btn ghost" id="clear-no">Cancel</button></section>`
@@ -802,6 +807,79 @@ function mydeck() {
     : `<div class="tilepair"><button class="tile2 danger" id="clear-hist"${h.length ? '' : ' disabled'}><b>Clear History</b><small>${h.length ? 'Delete all workouts' : 'No workouts to clear'}</small></button>
         <button class="tile2 danger" id="base-del"${bs.length ? '' : ' disabled'}><b>Delete Baseline</b><small>${bs.length ? 'Remove baseline data' : 'No baselines to delete'}</small></button></div>
       <div class="tile2 soon wide"><b>Customize</b><small>Coming later</small></div>`}`;
+}
+
+// ---------- Trophy Case: ultra rare achievement backs (cards/trophies/). Looks only; never used in a workout. ----------
+// A trophy is earned from the borders your saved workouts carry (lookOf). Once earned it is kept in db.trophies
+// ({id: date}), so clearing or deleting workouts never takes a trophy away.
+const TRO_MODES = [['deck', 'The Deck'], ['classic', 'The Classic'], ['pyramid', 'The Pyramid']];
+const TRO_LOOKS = [['plain', 'Plain'], ['fz', 'Iron (Fatigue)'], ['cu', 'Copper (Beat the Clock)'], ['ti', 'Titanium (Gauntlet)'], ['pt', 'Platinum (clean deck)'],
+  ['dm', 'Damascus'], ['br', 'Brass'], ['bo', 'Blackout'], ['gx', 'Galaxy']];
+const gxNeed = (...ms) => ms.map(m => ({ label: `Galaxy in ${TRO_MODES.find(x => x[0] === m)[1]}`, keys: [`${m}:gx`] }));
+const allLooks = m => TRO_LOOKS.map(([k, l]) => ({ label: l, keys: [`${m}:${k}`] }));
+const TROPHIES = [
+  { id: 'dz-dc', group: 'Double Zenith', name: 'Double Zenith', what: 'Galaxy in The Deck and The Classic', need: gxNeed('deck', 'classic') },
+  { id: 'dz-dp', group: 'Double Zenith', name: 'Double Zenith', what: 'Galaxy in The Deck and The Pyramid', need: gxNeed('deck', 'pyramid') },
+  { id: 'dz-cp', group: 'Double Zenith', name: 'Double Zenith', what: 'Galaxy in The Classic and The Pyramid', need: gxNeed('classic', 'pyramid') },
+  { id: 'fs-deck', group: 'Full Set', name: 'Full Set', what: 'every border in The Deck', need: allLooks('deck') },
+  { id: 'fs-classic', group: 'Full Set', name: 'Full Set', what: 'every border in The Classic', need: allLooks('classic') },
+  { id: 'fs-pyramid', group: 'Full Set', name: 'Full Set', what: 'every border in The Pyramid', need: allLooks('pyramid') },
+  { id: 'aether', group: 'Legends', name: 'Aether', what: 'Galaxy in all three modes', need: gxNeed('deck', 'classic', 'pyramid') },
+  { id: 'hof', group: 'Legends', name: 'Hall of Fame', what: 'every border in every mode',
+    need: TRO_MODES.map(([m, n]) => ({ label: `Every border in ${n}`, keys: TRO_LOOKS.map(([k]) => `${m}:${k}`) })) },
+];
+// First date each mode:look border was earned, from the saved workouts.
+function borderDates() {
+  const got = {};
+  for (const h of db.history) {
+    const k = `${h.mode === 'pyramid' ? 'pyramid' : h.mode === 'classic' ? 'classic' : 'deck'}:${lookOf(h) || 'plain'}`;
+    if (!got[k] || h.date < got[k]) got[k] = h.date;
+  }
+  return got;
+}
+// Adds any newly earned trophy to db.trophies. Returns the trophies earned just now.
+function checkTrophies() {
+  const got = borderDates(), had = db.trophies || {}, fresh = [];
+  for (const t of TROPHIES) {
+    if (had[t.id]) continue;
+    const keys = t.need.flatMap(n => n.keys);
+    if (keys.every(k => got[k])) { had[t.id] = keys.map(k => got[k]).sort().pop(); fresh.push(t); }
+  }
+  if (fresh.length) { db.trophies = had; save(); }
+  return fresh;
+}
+const troImg = id => `cards/trophies/${id}.webp`;
+const troCard = (t, earned, cls = '') => earned ? `<img class="tro ${cls}" src="${troImg(t.id)}" alt="${esc(t.name)}">` : `<span class="tro lockd ${cls}"></span>`;
+// MyDeck: a glass shelf under Baseline Progress. Earned backs first (newest first), then blacked-out slots, five in all.
+function trophyShelf() {
+  checkTrophies();
+  const had = db.trophies || {};
+  const won = TROPHIES.filter(t => had[t.id]).sort((a, b) => had[b.id].localeCompare(had[a.id]));
+  const slots = [...won.slice(0, 5), ...TROPHIES.filter(t => !had[t.id])].slice(0, 5);
+  return `<div class="sect"><h2>Trophy Case</h2></div>
+    <button class="tshelf" data-go="trophies" aria-label="Open the trophy case"><span class="tshelf-row">${slots.map(t => troCard(t, had[t.id])).join('')}</span><span class="tshelf-ledge"></span></button>`;
+}
+// The case: a lit wood cabinet with three shelves. Tapping a trophy puts it on a pedestal (render.trophy).
+function trophies() {
+  checkTrophies();
+  const had = db.trophies || {}, n = TROPHIES.filter(t => had[t.id]).length;
+  if (render.trophy) return trophyPage(TROPHIES.find(t => t.id === render.trophy), had);
+  const groups = [...new Set(TROPHIES.map(t => t.group))];
+  $app.innerHTML = `
+    <header class="top tcase-head">${backTo('mydeck', 'MyDeck')}<h1>Trophy Case</h1><p class="tcount">${n} OF ${TROPHIES.length} EARNED</p></header>
+    <div class="cabinet">${groups.map(g => `<h3>${g.toUpperCase()}</h3>
+      <div class="cshelf">${TROPHIES.filter(t => t.group === g).map(t => `<button class="cslot${had[t.id] ? ' won ' + t.id.split('-')[0] : ''}" data-trophy="${t.id}">${troCard(t, had[t.id])}</button>`).join('')}</div>
+      <div class="cledge"></div>`).join('')}<span class="cglass"></span></div>`;
+}
+function trophyPage(t, had) {
+  const won = had[t.id], got = borderDates();
+  $app.innerHTML = `
+    <header class="top tcase-head"><button class="back" id="tro-back">‹ Trophy Case</button></header>
+    <div class="pedestal${won ? ' won' : ''}">${won ? '<span class="beam"></span>' : ''}${troCard(t, won, 'big')}
+      <span class="ped-top"></span><span class="ped-base"><b class="${won ? '' : 'blur'}">${esc(t.name.toUpperCase())}</b></span></div>
+    <p class="tro-what">${won ? 'Earned' : 'Earn'} ${esc(t.what)}</p>
+    ${won ? `<p class="tro-date">${new Date(won).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</p>`
+    : `<div class="tro-need">${t.need.map(x => { const d = x.keys.filter(k => got[k]).length; return `<div><span>${esc(x.label)}</span>${x.keys.length > 1 ? `<em>${d}/${x.keys.length}</em>` : d ? '<em class="ok">✓</em>' : '<em>–</em>'}</div>`; }).join('')}</div>`}`;
 }
 
 // ---------- Settings: a list of same-size category rows, each opening its own page (render.setPage) ----------
@@ -2351,6 +2429,8 @@ document.addEventListener('click', e => {
   if (e.target.id === 'timer-lead') { setTimerPref('leadIn', e.target.checked); return; }
   const hf = e.target.closest('.hp-fan'); if (hf) { fanFlip(hf); return; }
   const hm = e.target.closest('[data-hmode]'); if (hm) { render.histMode = hm.dataset.hmode; render(); return; }
+  const tr = e.target.closest('[data-trophy]'); if (tr) { render.trophy = tr.dataset.trophy; render(); return; }
+  if (e.target.closest('#tro-back')) { render.trophy = null; render(); return; }
   const t = e.target.closest('[data-go]');
   if (!t || dealing) return;
   if (t.dataset.go === 'hand') { render.handDate = t.dataset.date; render.confirmDelHand = false; render.handFrom = render.view === 'history' ? 'history' : 'mydeck'; }
