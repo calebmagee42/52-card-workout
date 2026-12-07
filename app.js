@@ -969,7 +969,7 @@ async function sendFeedback(text) {
 // ---------- login splash, sign in and sign up ----------
 const Splash = {
   el: () => document.getElementById('intro'),
-  show() { const el = Splash.el(); if (!el) return; el.classList.remove('leaving'); el.hidden = false; Splash.welcome(true); window.__splash.toSplash(true); },
+  show() { const el = Splash.el(); if (!el) return; el.classList.remove('leaving', 'signedin'); el.hidden = false; Splash.welcome(true); window.__splash.toSplash(true); },
   leave() { if (window.__splash) window.__splash.leave(); },
   formOpen() { const el = Splash.el(); return !!el && !el.hidden && !el.querySelector('.sheet-form').hidden; },
   // Swap what the bottom sheet holds: the sheet slides down, changes, and slides back up.

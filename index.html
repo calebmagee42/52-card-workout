@@ -68,10 +68,12 @@
   window.__splash = { toSplash: toSplash, leave: leave, place: place };
   if (signedIn) {
     if (reduce) return leave();
+    // Signed in: the tagline and gold livery still play over the intro (no splash sheet), then the fan gathers.
+    el.classList.add('signedin');
     // After the intro plays, the fan gathers and turns into the menu's Flip card (gatherToMenu in app.js). Tap to skip.
     var skipped = false;
     el.addEventListener('click', function () { if (!skipped && !el.hidden) { skipped = true; leave(); } });
-    setTimeout(function () { if (skipped || el.hidden) return; skipped = true; if (window.__gather) window.__gather(); else leave(); }, 2100);
+    setTimeout(function () { if (skipped || el.hidden) return; skipped = true; if (window.__gather) window.__gather(); else leave(); }, 3600);
   } else {
     if (reduce) return toSplash(true);
     el.addEventListener('click', function (e) { if (!el.classList.contains('splash')) { e.stopPropagation(); toSplash(true); } });
