@@ -809,3 +809,23 @@ body.wood.wood-dim { background: radial-gradient(ellipse at 50% 30%, rgba(0,0,0,
 .tro-need { width: 82%; max-width: 300px; margin: 16px auto 24px; padding: 8px 14px; background: #0d0906; border: 1px solid #6a5028; border-radius: 12px; font-size: 15px; }
 .tro-need div { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; color: #d8c8a0; }
 .tro-need em { font-style: normal; color: #7a6440; } .tro-need em.ok { color: #5fd09a; }
+
+/* Nameplates: the big word and the details share one baseline, and the line sits in the middle of the plate */
+.fzplate { align-items: baseline; }
+.fzplate i { align-self: center; }
+.fzplate .pn, .fzplate small { line-height: 1; position: static; top: auto; display: inline-block; }
+.fzplate small, .lrow .fzplate small, .row .fzplate small { margin-left: 2px; }
+
+/* Help pages match the rest of Settings: serif row titles, left-aligned serif panel titles, body text like other panels */
+.linkrow > span { font: 700 18px Georgia, serif; }
+.linkrow > span small { font: 400 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.rules.howto h2 { font: 700 20px/1.2 Georgia, "Times New Roman", serif; margin: 0 0 10px; text-align: left; }
+.rules.howto p, .rules.howto li { font-size: 14px; line-height: 1.45; color: var(--muted); }
+.rules.howto li b { color: var(--ink); }
+.rules.howto ul { margin: 8px 0; }
+.rules.howto li { padding: 8px 0; }
+
+/* The Pyramid's Burpees switch sits between the Advanced Settings sections: same line and spacing as a section row */
+.wsline { border-bottom: 0; }
+.wsline .switch { margin: 0; padding: 12px 0; border-top: 1px solid var(--line); }
+.accbody:has(+ .wsline) { padding-bottom: 0; }
