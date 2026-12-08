@@ -690,7 +690,7 @@ const backTo = (view, label) => `<button class="back" data-go="${view}">‹ ${la
 // Main menu: Flip (pick a game mode), MyDeck (history and baselines), Settings (account).
 function menu() {
   $app.innerHTML = `
-    <header class="menuhead"><div class="suits">${suitDots()}</div><h1>${signedIn ? `Welcome back${userName() ? `, ${esc(userName())}` : ''}` : 'Welcome, guest'}</h1>${pref().reminder && retestDue() ? '<button class="menutag retest" data-go="baseline">Baseline Retest Due ›</button>' : '<div class="menutag">Play your cards right</div>'}</header>
+    <header class="menuhead"><div class="suits">${suitDots()}</div><h1>${signedIn ? `Welcome Back${userName() ? `, ${esc(userName())}` : ''}` : 'Welcome, guest'}</h1>${pref().reminder && retestDue() ? '<button class="menutag retest" data-go="baseline">Baseline Retest Due ›</button>' : '<div class="menutag">Play your cards right</div>'}</header>
     <button class="flipcard" data-go="flip" aria-label="Flip: choose a game mode" style="background-image:url(${MENU_BACK})"><span>Flip</span></button>
     <div class="menupair">
       <button class="tile" data-go="mydeck">${ICON_DECK}<b>MyDeck</b><small>History and baselines</small></button>
@@ -986,39 +986,40 @@ const setPage = {
   },
 };
 const RULES_HTML = `
-  <section class="panel rules"><h2>The Idea</h2>
+  <section class="panel rules howto"><h2>The Idea</h2>
     <p>Shuffle the deck, flip a card, do what it says, and move on. The goal is the whole deck in one workout. Stop whenever you like with End Workout. Your result is your points and how many of the 52 cards you completed.</p></section>
-  <section class="panel rules"><h2>The Deck</h2>
+  <section class="panel rules howto"><h2>The Deck</h2>
     <p>Five suits of 10 cards, plus 2 wildcards.</p>
-    <ul><li><b style="color:#B5432F">▲</b> Upper Body</li><li><b style="color:#C99A1E">●</b> Core</li><li><b style="color:#2E8B57">◆</b> Lower Body</li><li><b style="color:#2F6DB5">✚</b> Arms</li><li><b style="color:#6B4A8A">■</b> Legs</li></ul>
-    <p>Each card's number (1 to 10) is how hard it is, and also how many points it's worth.</p></section>
-  <section class="panel rules"><h2>Baseline Test (The Deck)</h2>
-    <p>One max set in good form of push-ups, sit-ups, glute bridges, dumbbell curls (with the weight you used) and bodyweight squats. Every card's reps are a percentage of that suit's baseline, rounded up. Your curl weight is used on every dumbbell card. Retest every week; your numbers can go up or down.</p></section>
-  <section class="panel rules"><h2>Scoring</h2>
+    <ul><li><b style="color:#B5432F">▲</b> Upper Body</li><li><b style="color:#C99A1E">●</b> Core</li><li><b style="color:#2E8B57">◆</b> Lower Body</li><li><b style="color:#2F6DB5">✚</b> Arms</li><li><b style="color:#6B4A8A">■</b> Legs</li></ul></section>
+  <section class="panel rules howto"><h2>Baseline Test</h2>
+    <p>Your baseline is one max set in good form of each suit's benchmark move: push-ups, sit-ups, glute bridges, dumbbell curls (with weight you choose) and bodyweight squats.</p>
+    <p>The Deck sets every card's reps from it: each card is a percentage of its suit's baseline, rounded up. Your curl weight is used on every dumbbell card. The Classic doesn't use a baseline.</p>
+    <p>Retest every week. Your numbers can go up or down.</p></section>
+  <section class="panel rules howto"><h2>Scoring</h2>
     <ul><li><b>Card points:</b> the card's number.</li>
     <li><b>Suit streak:</b> 3 or more cards of the same suit in a row. +5 for the 3rd, +10 for the 4th, +15 for the 5th, and so on.</li>
     <li><b>Run:</b> 3 or more cards going up by one in a row (any suits). Same +5, +10, +15 ladder.</li>
     <li><b>Suit Run:</b> a run in one suit. Scores double (+10, +20, +30…) and replaces the streak and run bonus.</li>
     <li><b>Clean deck:</b> all 52 cards, no skips, in The Deck or The Classic. +50. Half and Quick decks don't earn it.</li></ul></section>
-  <section class="panel rules"><h2>Skips</h2>
+  <section class="panel rules howto"><h2>Skips</h2>
     <ul><li>Skip a card: 0 points, and it goes to the bottom of the deck.</li>
     <li>Skip 2 or more in a row: you lose half the total of those cards' numbers, rounded up.</li>
     <li>A skip breaks any streak or run.</li></ul></section>
-  <section class="panel rules"><h2>Wildcards</h2>
+  <section class="panel rules howto"><h2>Wildcards</h2>
     <ul><li><b>Full-Body Finisher</b> (15 points): step-back burpees, 30% of the average of your five baselines.</li>
     <li><b>Double Down</b>: the next card's reps and points are doubled. You can split it into 2 sets. If it's the last card, repeat the card you just did. Skipping the doubled card loses the double.</li>
     <li>Wildcards don't break or add to streaks and runs.</li></ul></section>
-  <section class="panel rules"><h2>The Classic</h2>
+  <section class="panel rules howto"><h2>The Classic</h2>
     <p>No baseline test. Every card is its suit's benchmark move and the reps are the card's number. Pick your curl weight before you start. The Finisher is 10 burpees. Scoring is the same as The Deck. Fatigue adds +1 rep per level. Rep intensity is ½, 1 or 2 sets.</p></section>
-  <section class="panel rules"><h2>The Pyramid</h2>
+  <section class="panel rules howto"><h2>The Pyramid</h2>
     <ul>${RULES.pyramid.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>
-  <section class="panel rules"><h2>Workout Settings</h2>
+  <section class="panel rules howto"><h2>Workout Settings</h2>
     <p>Set these in Advanced Settings before you start. Deck size: Full (52), Half (26) or Quick (13). Rep intensity: 75%, 100% or 125% of your reps (The Classic: ½, 1 or 2 sets), and points scale with it. Skip limit, rest timer between cards, wildcards in or out, and which suits to play. Save a setup to reuse it from Quick Settings.</p></section>
-  <section class="panel rules"><h2>Fatigue</h2>
+  <section class="panel rules howto"><h2>Fatigue</h2>
     <p>Every 5 cards you complete, you go up a level, with no cap. Each level adds 10% to your reps (The Classic: +1 rep) and +1 point to every card. Wildcards count toward a level and skips don't. Skip 2 or more in a row and you drop a level. In the Pyramid, Fatigue doubles the top card of each peak instead.</p></section>
-  <section class="panel rules"><h2>Beat the Clock</h2>
+  <section class="panel rules howto"><h2>Beat the Clock</h2>
     <p>Pick 15, 30 or 45 minutes. The rest timer is off. When time runs out, the workout ends. Finish the deck first and every full minute left earns a bonus: +5 a minute (15), +2 (30) or +1 (45). That's multiplied by your rep intensity, halved for a Half deck and quartered for a Quick deck. Pausing the clock gives up the bonus.</p></section>
-  <section class="panel rules"><h2>Card Backs</h2>
+  <section class="panel rules howto"><h2>Card Backs</h2>
     <p>Every workout saves a card back that shows how it went. Fatigue: iron. Beat the Clock: copper. Both: titanium (Gauntlet). A clean deck (all 52, no skips) upgrades it: platinum, Damascus with Fatigue, brass with Beat the Clock, Blackout with both. The badge at the top shows your rep intensity (1 to 3 chevrons). On Beat the Clock backs, the inner band fills more the less time you chose, and at 15 minutes the plate lights up. Rumor has it there's one card nobody's seen yet…</p></section>`;
 // Workout timer preferences live on this device (with the rest of the local data; guests keep them until the app closes).
 function timerPref() { db.prefs = db.prefs || {}; return Object.assign({ style: 'full', leadIn: true }, db.prefs.timer); }
@@ -1186,7 +1187,7 @@ async function dealToDeck() {
       anim(e, [{ transform: 'none', opacity: 1 }, { transform: 'translateX(-110%)', opacity: 0 }], { duration: 300, delay: i * 50, easing: 'cubic-bezier(.5,0,.8,.4)' })));
     go('mydeck');
     const pc = $app.querySelector('.pcard'), hand = $app.querySelector('.hand'), cards = [...$app.querySelectorAll('.hcard')];
-    const parts = [...$app.querySelectorAll('.top,.banner,.pc-hint,.sect,.hand,.onfelt,.panel,.tilepair,.tile2.wide')];
+    const parts = [...$app.querySelectorAll('.top,.banner,.pc-hint,.sect,.hand,.onfelt,.panel,.tshelf,.tilepair,.tile2.wide')];
     parts.forEach(e => e.style.opacity = 0); pc.style.opacity = 0;
     const top = parts.shift(); anim(top, [{ opacity: 0, transform: 'translateY(-14px)' }, { opacity: 1, transform: 'none' }], { duration: 320 });
     await anim(pc, [{ opacity: 1, transform: `translate(${W}px,40px) rotate(18deg)` }, { opacity: 1, transform: 'none' }], { duration: 520, delay: 80, easing: 'cubic-bezier(.2,.8,.25,1)' });
@@ -1197,7 +1198,7 @@ async function dealToDeck() {
     parts.forEach(e => { e.style.opacity = ''; e.getAnimations().forEach(a => a.cancel()); });
     parts.filter(e => e !== hand).forEach((e, i) => {
       // The baseline panel and tiles glide up from lower down, in step with the hands being dealt.
-      const glide = e.matches('.panel,.tilepair,.tile2.wide');
+      const glide = e.matches('.panel,.tshelf,.tilepair,.tile2.wide');
       anim(e, [{ opacity: 0, transform: `translateY(${glide ? 70 : 16}px)` }, { opacity: 1, transform: 'none' }],
         glide ? { duration: 700, delay: 120 + i * 40, easing: 'cubic-bezier(.2,.7,.2,1)' } : { duration: 340, delay: i * 60 });
     });
@@ -1218,13 +1219,13 @@ async function sweepToMenu() {
   try {
     window.scrollTo(0, 0);
     const pc = $app.querySelector('.pcard'), hand = $app.querySelector('.hand');
-    const parts = [...$app.querySelectorAll('.banner,.pc-hint,.sect,.onfelt,.panel,.tilepair,.tile2.wide')];
+    const parts = [...$app.querySelectorAll('.banner,.pc-hint,.sect,.onfelt,.panel,.tshelf,.tilepair,.tile2.wide')];
     if (hand) [...hand.children].forEach(c => { const r = c.getBoundingClientRect(), f = c.cloneNode(true); f.classList.add('flyhand');
       Object.assign(f.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
       document.body.appendChild(f); flyers.push([f, r]); });
     if (hand) hand.style.visibility = 'hidden';
     // The baseline panel and tiles glide back down as they fade (the reverse of how they came in); the rest just fades.
-    parts.forEach(e => e.matches('.panel,.tilepair,.tile2.wide')
+    parts.forEach(e => e.matches('.panel,.tshelf,.tilepair,.tile2.wide')
       ? anim(e, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(70px)' }], { duration: 460, easing: 'cubic-bezier(.6,0,.8,.3)' })
       : anim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 220 }));
     flyers.slice().reverse().forEach(([f, r], i) => {
@@ -1300,7 +1301,7 @@ async function gearClose() {
 function handFlyer(card, r) { const c = card.cloneNode(true); c.classList.add('flyhand');
   Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', transformOrigin: '50% 50%', visibility: 'visible' });
   document.body.appendChild(c); return c; }
-const MYDECK_PARTS = '.top,.banner,.pcard,.pc-hint,.sect,.hand,.onfelt,.panel,.tilepair,.tile2.wide';
+const MYDECK_PARTS = '.top,.banner,.pcard,.pc-hint,.sect,.hand,.onfelt,.panel,.tshelf,.tilepair,.tile2.wide';
 // Where the fan's cards stack up when gathered (the unrotated card spot), and the move from a hand card to there.
 const fanPile = f => { const r = f.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.bottom - 44, w: 62 }; };
 const toPile = (r, p) => `translate(${p.x - (r.left + r.width / 2)}px,${p.y - (r.top + r.height / 2)}px) scale(${p.w / r.width})`;
@@ -1557,11 +1558,9 @@ function setup() {
       row('Suits in play', `<div class="wchips">${Object.keys(SUITS).map(x => `<button class="${ws.suits.includes(x) ? '' : 'off'}" style="color:${SUITS[x].color}" data-wsuit="${x}">${SUITS[x].symbol}<small>${SUIT_SHORT[x]}</small></button>`).join('')}</div>`, `${ws.suits.length} of 5`)
       + row('Deck size', seg('size', [['full', `Full ${deckCount(ws, 'full')}`], ['half', `Half ${deckCount(ws, 'half')}`], ['quick', `Quick ${deckCount(ws, 'quick')}`]], 'seg3'))
       + tog('wild', 'Wildcards', 'Finisher and Double Down'))}
-    ${sec('challenge', 'Challenge', `${showWt(lbNow || 0)} ${unitName()} · ${pctReps(ws.pct, lbm)} · ${ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : ws.skips + ' skips'}`,
+    ${sec('challenge', 'Challenge', `${pctReps(ws.pct, lbm)} · ${ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : ws.skips + ' skips'}`,
       (pyr ? row('Deck', `<div class="seg"><button class="${pyr.deck === 'deck' ? 'on' : ''}" data-pyr="deck" data-val="deck">The Deck</button><button class="${pyr.deck === 'classic' ? 'on' : ''}" data-pyr="deck" data-val="classic">The Classic</button></div>
         <p class="muted small pyrnote">The Deck: 10 exercises per suit, reps from your baseline. The Classic: one move per suit, reps = card number.</p>`, 'sets how reps work') : '')
-      + `<div class="switch static"><span>Dumbbell weight<small>${ws.lb ? `Usually ${showWt(defLb)} ${unitName()}` : lbm === 'classic' ? 'The weight you picked for this workout' : 'Your baseline weight'}</small></span>
-        <div class="wstep"><button data-wstep="-1" aria-label="Lighter">−</button><b>${showWt(lbNow || 0)} ${unitName()}</b><button data-wstep="1" aria-label="Heavier">+</button></div></div>`
       + row('Rep intensity', seg('pct', lbm === 'classic' ? [[75, '½ sets'], [100, '1 set'], [125, '2 sets']] : [[75, '75%'], [100, '100%'], [125, '125%']], 'seg3'), 'points scale too')
       + row('Skip limit', seg('skips', [[-1, 'Unlimited'], [3, '3'], [0, 'None']], 'seg3')))}
     ${tags.length ? `<p class="wstagnote">This hand will be tagged <b>${esc(tags.join(' · '))}</b> in your history.</p>` : ''}
@@ -1614,7 +1613,7 @@ function setup() {
       ${wsSets().length && !open ? '<p class="muted small qhint">Press and hold a saved setup to rename or delete it.</p>' : ''}
       <div class="wtrow"><span><i style="color:${SUITS.A.color}">${SUITS.A.symbol}</i> Curl weight</span>
         <div class="wstep sm"><button data-wstep="-1" aria-label="Lighter">−</button><b>${showWt(lbNow || 0)} ${unitName()}</b><button data-wstep="1" aria-label="Heavier">+</button></div></div></section>
-    ${open ? settingsPanel : `<button class="panel adjust" id="ws-open"><span><b>Advanced Settings</b><small>${pyr ? 'Rest timer, burpees, deck, weight and more' : 'Rest timer, suits, deck size, weight and more'}</small></span><i>›</i></button>`}
+    ${open ? settingsPanel : `<button class="panel adjust" id="ws-open"><span><b>Advanced Settings</b><small>${pyr ? 'Rest timer, burpees, deck, reps and more' : 'Rest timer, suits, deck size, reps and more'}</small></span><i>›</i></button>`}
     <button class="btn primary big" id="begin">Begin</button>
     <button class="btn ghost" id="cancel">Cancel</button>
     <div id="modal"></div>`;
@@ -2279,13 +2278,17 @@ async function fanFlip(f) {
   // Grow the back into the open space between the title plate and the stat tiles, centred in it.
   const sub = $app.querySelector('header.top') || $app.querySelector('.hp-sub'), tiles = $app.querySelector('.hp-tiles');
   // Measure the back at its small size: once it's shown it is scaled up, so reuse the numbers worked out when it opened.
-  if (!open) { back.style.display = 'block'; const r = back.getBoundingClientRect(); back.style.display = ''; back._r = { top: r.top, height: r.height }; }
+  if (!open) { back.style.cssText = 'display:block'; const r = back.getBoundingClientRect(); back.style.display = ''; back._r = { top: r.top, height: r.height }; }
   const br = back._r;
   const gapTop = sub ? sub.getBoundingClientRect().bottom : br.top - 120, gapBot = tiles ? tiles.getBoundingClientRect().top : br.top + br.height + 120;
   const s = Math.max(1, Math.min(2.4, (gapBot - gapTop - 44) / br.height)), dy = (gapTop + gapBot) / 2 - (br.top + br.height / 2);
-  const rot = c => c.style.transform, ease = 'cubic-bezier(.5,0,.3,1)', BIG = `translateY(${dy}px) scale(${s})`;
+  // Lay the back out at its full grown size so it draws sharp, and shrink it down with a transform when small
+  // (scaling a small picture up is what made it blurry). Its centre stays where the small card's centre was.
+  Object.assign(back.style, { width: 62 * s + 'px', height: 88 * s + 'px', marginLeft: -31 * s + 'px', bottom: -44 * (s - 1) + 'px', borderRadius: 5 * s + 'px' });
+  const k = 1 / s, SMALL = `scale(${k}) scaleX(0.001)`, MID = `translateY(${dy * .4}px) scale(${1.15 * k}) scaleX(1)`;
+  const rot = c => c.style.transform, ease = 'cubic-bezier(.5,0,.3,1)', BIG = `translateY(${dy}px) scale(1)`;
   const go = (el, k, o) => el.animate(k, Object.assign({ easing: ease, fill: 'forwards' }, o)).finished;
-  if (!motionOn()) { f.classList.toggle('shown'); cards.forEach(c => c.style.visibility = open ? '' : 'hidden'); back.style.cssText = open ? '' : `display:block;transform:${BIG}`; return; }
+  if (!motionOn()) { f.classList.toggle('shown'); cards.forEach(c => c.style.visibility = open ? '' : 'hidden'); if (open) back.style.cssText = ''; else Object.assign(back.style, { display: 'block', transform: BIG }); return; }
   fanBusy = true;
   try {
     if (!open) {
@@ -2293,10 +2296,10 @@ async function fanFlip(f) {
       cards.slice(0, -1).forEach(c => c.style.visibility = 'hidden');
       await go(top, [{ transform: 'rotate(0deg) scaleX(1)' }, { transform: 'rotate(0deg) scaleX(0.001)' }], { duration: 160, easing: 'cubic-bezier(.6,0,1,1)' });
       top.style.visibility = 'hidden'; back.style.display = 'block';
-      await go(back, [{ transform: 'scale(1) scaleX(0.001)' }, { transform: `translateY(${dy * .4}px) scale(1.15) scaleX(1)`, offset: .45 }, { transform: BIG }], { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      await go(back, [{ transform: SMALL }, { transform: MID, offset: .45 }, { transform: BIG }], { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)' });
       f.classList.add('shown');
     } else {
-      await go(back, [{ transform: BIG }, { transform: `translateY(${dy * .4}px) scale(1.15) scaleX(1)`, offset: .6 }, { transform: 'scale(1) scaleX(0.001)' }], { duration: 460, easing: 'cubic-bezier(.5,0,.8,.6)' });
+      await go(back, [{ transform: BIG }, { transform: MID, offset: .6 }, { transform: SMALL }], { duration: 460, easing: 'cubic-bezier(.5,0,.8,.6)' });
       back.style.display = ''; back.getAnimations().forEach(x => x.cancel());
       top.style.visibility = '';
       await go(top, [{ transform: 'rotate(0deg) scaleX(0.001)' }, { transform: 'rotate(0deg) scaleX(1)' }], { duration: 160, easing: 'cubic-bezier(0,0,.4,1)' });
