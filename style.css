@@ -829,3 +829,8 @@ body.wood.wood-dim { background: radial-gradient(ellipse at 50% 30%, rgba(0,0,0,
 .wsline { border-bottom: 0; }
 .wsline .switch { margin: 0; padding: 12px 0; border-top: 1px solid var(--line); }
 .accbody:has(+ .wsline) { padding-bottom: 0; }
+
+/* Cards that fly in from off screen (Menu -> MyDeck and others) must never widen the page: on a phone that makes
+   the whole screen zoom out for a moment. Clip anything past the right edge. */
+html, body { overflow-x: hidden; }
+@supports (overflow: clip) { html, body { overflow-x: clip; } }
