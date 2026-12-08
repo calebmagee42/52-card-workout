@@ -767,3 +767,45 @@ button.panel.adjust { display: flex; width: 100%; align-items: center; justify-c
 .hp-fan { cursor: pointer; }
 .hp-back { display: none; position: absolute; left: 50%; bottom: 0; width: 62px; height: 88px; margin-left: -31px; border-radius: 5px;
   transform-origin: 50% 50%; box-shadow: 0 6px 16px rgba(0,0,0,.45); pointer-events: none; }
+
+/* ---------- Trophy Case ---------- */
+.panel > .sub:first-child { margin-top: 0; }   /* Baseline Progress's title now sits above its panel */
+.tro { display: block; width: 100%; aspect-ratio: 600 / 860; border-radius: 7px; }
+.tro.lockd { background: #050403; border: 1px solid #2a2014; box-sizing: border-box; }
+.tshelf { display: block; width: 100%; padding: 12px 10px 0; margin: 0 0 12px; background: linear-gradient(#2a1a0c, #1a0f06); border: 2px solid var(--gold); border-radius: 14px; box-shadow: inset 0 0 30px #000; cursor: pointer; font: inherit; }
+.tshelf-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; padding-bottom: 12px; }
+.tshelf-ledge { display: block; height: 12px; margin: 0 -10px; background: linear-gradient(#e6c46a, #8c621c); border-radius: 0 0 12px 12px; box-shadow: 0 6px 10px rgba(0,0,0,.5); }
+body.wood { background: radial-gradient(ellipse at 50% 30%, rgba(0,0,0,0), rgba(0,0,0,.55) 70%), repeating-linear-gradient(90deg, #1e1409 0 18px, #24180b 18px 36px); background-attachment: fixed; }
+body.wood.wood-dim { background: radial-gradient(ellipse at 50% 30%, rgba(0,0,0,.25), rgba(0,0,0,.8) 70%), repeating-linear-gradient(90deg, #1e1409 0 18px, #24180b 18px 36px); background-attachment: fixed; }
+.tcase-head { text-align: center; }
+.tcase-head .back { display: block; text-align: left; color: #e0c27a !important; }
+.tcase-head h1 { margin: 10px 0 0; }
+.tcount { margin: 4px 0 0; font: 700 14px Georgia, serif; letter-spacing: 2px; color: #e0b04a; }
+.cabinet { position: relative; margin: 14px 0 20px; padding: 4px 12px 10px; border: 6px solid #3a260f; outline: 2px solid var(--gold); border-radius: 10px; background: linear-gradient(#0d0906, #1a1209); }
+.cabinet h3 { margin: 14px 0 10px; text-align: center; font: 400 13px Georgia, serif; letter-spacing: 3px; color: #e0c27a; }
+.cshelf { display: flex; justify-content: center; gap: 22px; }
+.cslot { width: 23%; max-width: 78px; padding: 0; background: none; border: 0; cursor: pointer; position: relative; }
+.cslot:not(.won)::after { content: '🔒'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; opacity: .55; }
+.cslot.won.dz .tro, .cslot.won.aether .tro { box-shadow: 0 0 22px rgba(199,155,255,.6); }
+.cslot.won.fs .tro { box-shadow: 0 0 22px rgba(95,208,154,.55); }
+.cslot.won.hof .tro { box-shadow: 0 0 22px rgba(255,217,138,.6); }
+.cledge { height: 6px; margin: 10px -12px 0; background: #8c621c; box-shadow: 0 0 14px 3px rgba(255,217,138,.55); }
+.cglass { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, rgba(255,255,255,.07), rgba(255,255,255,0) 25%, rgba(255,255,255,0) 60%, rgba(255,255,255,.07) 62%, rgba(255,255,255,0) 70%); }
+.pedestal { position: relative; width: 62%; max-width: 250px; margin: 30px auto 0; }
+.pedestal .beam { position: absolute; left: -35%; right: -35%; top: -110px; height: 140%; background: linear-gradient(rgba(255,244,208,.33), rgba(255,244,208,0)); clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%); pointer-events: none; }
+.pedestal .tro.big { position: relative; border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,.8); }
+.pedestal.won .tro.big { box-shadow: 0 0 40px rgba(255,230,170,.35), 0 20px 40px rgba(0,0,0,.8); }
+.pedestal .tro.big.lockd { display: flex; align-items: center; justify-content: center; }
+.pedestal .tro.big.lockd::after { content: '🔒'; font-size: 46px; }
+.ped-top { display: block; width: 120%; margin: 14px -10% 0; height: 22px; border-radius: 6px; background: linear-gradient(#6a5428, #3a2a10); }
+.pedestal.won .ped-top { background: linear-gradient(#e6c46a, #8c621c); box-shadow: 0 0 18px 3px rgba(255,217,138,.45); }
+.ped-base { display: flex; align-items: center; justify-content: center; width: 104%; margin: 0 -2%; height: 50px; background: linear-gradient(#3a260f, #1a0f06); border: 1px solid #5a4420; border-top: 0; }
+.pedestal.won .ped-base { border-color: var(--gold); }
+.ped-base b { font: 700 17px Georgia, serif; letter-spacing: 3px; color: #5a4420; text-shadow: 0 -1px 0 #000, 0 1px 0 #3a2a10; white-space: nowrap; }
+.pedestal.won .ped-base b { color: var(--gold); text-shadow: 0 -1px 0 #000, 0 1px 0 #6a5028; }
+.ped-base b.blur { filter: blur(4px); }
+.tro-what { margin: 22px 0 0; text-align: center; color: #e0c27a; font-size: 15px; }
+.tro-date { margin: 6px 0 0; text-align: center; color: #a89060; font-size: 14px; }
+.tro-need { width: 82%; max-width: 300px; margin: 16px auto 24px; padding: 8px 14px; background: #0d0906; border: 1px solid #6a5028; border-radius: 12px; font-size: 15px; }
+.tro-need div { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; color: #d8c8a0; }
+.tro-need em { font-style: normal; color: #7a6440; } .tro-need em.ok { color: #5fd09a; }
