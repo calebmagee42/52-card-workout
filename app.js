@@ -525,7 +525,7 @@ function pyrSkipLine(r) {
 
 // ---------- Per-workout settings ("Adjust settings" on the Shuffled screen) ----------
 // Every workout starts on Normal. Changes only last for that workout, unless they're saved as a named setup
-// (db.workoutSets, shown as quick settings). suits is a string of suit letters; skips -1 = unlimited; lb null = usual weight.
+// (db.workoutSets, shown as quick settings). suits is a string of suit letters, one per slot (5 slots; a letter can repeat to double up a suit, e.g. 'UUCAG'); skips -1 = unlimited; lb null = usual weight.
 const SUIT_SHORT = { U: 'Upper', C: 'Core', L: 'Lower', A: 'Arms', G: 'Legs' };
 // restAt is The Pyramid's: rest between peaks or between every card.
 const WS_NORMAL = { rest: 0, chime: true, auto: false, lb: null, wild: true, suits: Object.keys(SUITS).join(''), size: 'full', pct: 100, skips: -1, restAt: 'peaks' };
@@ -534,6 +534,18 @@ const wsNorm = ws => { const o = Object.assign({}, WS_NORMAL); WS_KEYS.forEach(k
 const wsSame = (a, b) => { a = wsNorm(a); b = wsNorm(b); return WS_KEYS.every(k => a[k] === b[k]); };
 const wsSets = () => (db.workoutSets || []).filter(x => !x.deleted);
 const wsSet = id => wsSets().find(x => x.id === id);
+// Suit slots: how many copies of each suit, and the slots string rebuilt in suit order from counts.
+const suitCounts = suits => { const c = {}; Object.keys(SUITS).forEach(k => { c[k] = suits.split(k).length - 1; }); return c; };
+const suitsOf = c => Object.keys(SUITS).map(k => k.repeat(c[k] || 0)).join('');
+const SLOTS = 5;
+// The suit part of a hand's tags: doubled suits and suits left out (empty when it's one of each).
+function suitTags(suits) {
+  const c = suitCounts(suits), ks = Object.keys(SUITS), inK = ks.filter(k => c[k]), out = ks.filter(k => !c[k]);
+  const nm = k => SUIT_SHORT[k] + (c[k] > 1 ? ` ${c[k]}x` : '');
+  if (!out.length && inK.every(k => c[k] === 1)) return [];
+  if (inK.length <= 2) return [inK.map(nm).join(' + ') + ' only'];
+  return inK.filter(k => c[k] > 1).map(nm).concat(out.map(k => 'No ' + SUIT_SHORT[k]));
+}
 
 // How many cards a deck has with these settings. Half and Quick keep the suits even.
 function deckCount(ws, size = ws.size) {
@@ -543,10 +555,9 @@ function deckCount(ws, size = ws.size) {
 }
 function buildDeck(ws) {
   const suits = ws.suits.split(''), wild = ws.wild ? ['W1', 'W2'] : [];
-  const n = deckCount(ws) - wild.length, per = {};
-  suits.forEach(x => { per[x] = Math.floor(n / suits.length); });
-  shuffle(suits.slice()).slice(0, n % suits.length).forEach(x => per[x]++);
-  const ids = suits.flatMap(x => shuffle(SUITS[x].cards.map((_, i) => x + (i + 1))).slice(0, per[x]));
+  const n = deckCount(ws) - wild.length, per = suits.map(() => Math.floor(n / suits.length));   // cards from each slot
+  shuffle(suits.map((_, i) => i)).slice(0, n % suits.length).forEach(i => per[i]++);
+  const ids = suits.flatMap((x, i) => shuffle(SUITS[x].cards.map((_, j) => x + (j + 1))).slice(0, per[i]));
   return shuffle(ids.concat(wild));
 }
 // Short tags for anything that changes how hard or how big the workout is. Shown on the hand in history.
@@ -554,8 +565,8 @@ function wsTags(ws, rm) {
   if (!ws) return [];
   ws = wsNorm(ws); const t = [];
   if (ws.size !== 'full') t.push(ws.size === 'half' ? 'Half deck' : 'Quick deck');
-  const out = Object.keys(SUITS).filter(x => !ws.suits.includes(x));
-  if (out.length) t.push(ws.suits.length <= 2 ? ws.suits.split('').map(x => SUIT_SHORT[x]).join(' + ') + ' only' : out.map(x => 'No ' + SUIT_SHORT[x]).join(' · '));
+  const st = suitTags(ws.suits);
+  if (st.length) t.push(st.join(' · '));
   if (!ws.wild) t.push('No wildcards');
   if (ws.pct !== 100) t.push(pctReps(ws.pct, rm));
   if (ws.skips === 0) t.push('No skips'); else if (ws.skips > 0) t.push(`${ws.skips} skips max`);
@@ -568,7 +579,7 @@ const tagLine = h => { const t = handTags(h); return t.length ? `<br><small clas
 function wsSummary(ws) {
   ws = wsNorm(ws);
   const parts = [{ full: 'Full deck', half: 'Half deck', quick: 'Quick deck' }[ws.size] + ` (${deckCount(ws)} cards)`];
-  if (ws.suits.length < 5) parts.push(wsTags({ suits: ws.suits }).join(''));
+  if (suitTags(ws.suits).length) parts.push(suitTags(ws.suits).join(' · '));
   parts.push(ws.wild ? 'wildcards in' : 'no wildcards', ws.rest ? `rest ${ws.rest}s` : 'no rest timer', `${ws.pct}% reps`,
     ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : `${ws.skips} skips`);
   if (ws.lb) parts.push(`${showWt(ws.lb)} ${unitName()}`);
@@ -1014,7 +1025,7 @@ const RULES_HTML = `
   <section class="panel rules howto"><h2>The Pyramid</h2>
     <ul>${RULES.pyramid.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>
   <section class="panel rules howto"><h2>Workout Settings</h2>
-    <p>Set these in Advanced Settings before you start. Deck size: Full (52), Half (26) or Quick (13). Rep intensity: 75%, 100% or 125% of your reps (The Classic: ½, 1 or 2 sets), and points scale with it. Skip limit, rest timer between cards, wildcards in or out, and which suits to play. Save a setup to reuse it from Quick Settings.</p></section>
+    <p>Set these in Advanced Settings before you start. Deck size: Full (52), Half (26) or Quick (13). Rep intensity: 75%, 100% or 125% of your reps (The Classic: ½, 1 or 2 sets), and points scale with it. Skip limit, rest timer between cards, wildcards in or out, and your 5 suit slots (drop a suit and double up another, up to 5x). Save a setup to reuse it from Quick Settings.</p></section>
   <section class="panel rules howto"><h2>Fatigue</h2>
     <p>Every 5 cards you complete, you go up a level, with no cap. Each level adds 10% to your reps (The Classic: +1 rep) and +1 point to every card. Wildcards count toward a level and skips don't. Skip 2 or more in a row and you drop a level. In the Pyramid, Fatigue doubles the top card of each peak instead.</p></section>
   <section class="panel rules howto"><h2>Beat the Clock</h2>
@@ -1535,6 +1546,7 @@ function setup() {
   const pyr = mode === 'pyramid' ? (render.pyr = pyrNorm(render.pyr)) : null, lbm = pyr ? pyr.deck : mode;
   if (pyr) { ws.suits = WS_NORMAL.suits; ws.size = 'full'; }
   const nCards = pyr ? pyrCount(pyr, render.fz, ws.wild) : deckCount(ws);
+  const sc = suitCounts(ws.suits), slotsFull = ws.suits.length === SLOTS;   // suit slots must add up to 5 before Begin
   const defLb = lbm === 'classic' ? db.classicLb : (currentBaseline() || {}).lb;
   const from = render.wsFrom && wsSet(render.wsFrom);
   const custom = from ? !wsSame(ws, from.ws) : !wsSame(ws, WS_NORMAL);
@@ -1554,8 +1566,9 @@ function setup() {
       + (pyr && ws.rest ? row('Rest between', seg('restAt', [['peaks', 'Peaks'], ['cards', 'Cards']]), 'cards includes between peaks') : '')
       + tog('chime', 'Chime when rest ends', ws.rest ? '' : 'Turn on a rest timer to use this')
       + tog('auto', 'Auto-start timed cards', 'Planks, wall sits and holds start when the card flips'))}
-    ${pyr ? `<div class="wsline">${tog('wild', 'Burpees', 'Full-body finisher at the top of a random peak (or the monster peak)')}</div>` : sec('deck', 'Cards in Play', `${deckCount(ws)} cards · ${ws.suits.length} of 5 suits · wildcards ${ws.wild ? 'in' : 'out'}`,
-      row('Suits in play', `<div class="wchips">${Object.keys(SUITS).map(x => `<button class="${ws.suits.includes(x) ? '' : 'off'}" style="color:${SUITS[x].color}" data-wsuit="${x}">${SUITS[x].symbol}<small>${SUIT_SHORT[x]}</small></button>`).join('')}</div>`, `${ws.suits.length} of 5`)
+    ${pyr ? `<div class="wsline">${tog('wild', 'Burpees', 'Full-body finisher at the top of a random peak (or the monster peak)')}</div>` : sec('deck', 'Cards in Play', `${deckCount(ws)} cards · ${slotsFull ? (suitTags(ws.suits).join(' · ') || 'all 5 suits') : `${ws.suits.length} of ${SLOTS} slots`} · wildcards ${ws.wild ? 'in' : 'out'}`,
+      `<div class="wsrow"><b>Suits in play <small class="slots${slotsFull ? '' : ' bad'}">${ws.suits.length} of ${SLOTS} slots filled</small></b><div class="sfa">${Object.keys(SUITS).map(x => `<div class="sfa-r${sc[x] ? '' : ' out'}"><span class="sfa-s" style="color:${SUITS[x].color}">${SUITS[x].symbol}</span><span class="sfa-n">${SUIT_SHORT[x]}</span>
+        <div class="wstep sm"><button data-wsuit="${x}" data-d="-1" aria-label="Fewer ${SUIT_SHORT[x]}"${sc[x] ? '' : ' disabled'}>−</button><b>${sc[x]}x</b><button data-wsuit="${x}" data-d="1" aria-label="More ${SUIT_SHORT[x]}"${slotsFull ? ' disabled' : ''}>+</button></div></div>`).join('')}</div></div>`
       + row('Deck size', seg('size', [['full', `Full ${deckCount(ws, 'full')}`], ['half', `Half ${deckCount(ws, 'half')}`], ['quick', `Quick ${deckCount(ws, 'quick')}`]], 'seg3'))
       + tog('wild', 'Wildcards', 'Finisher and Double Down'))}
     ${sec('challenge', 'Challenge', `${pctReps(ws.pct, lbm)} · ${ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : ws.skips + ' skips'}`,
@@ -1614,10 +1627,12 @@ function setup() {
       <div class="wtrow"><span><i style="color:${SUITS.A.color}">${SUITS.A.symbol}</i> Curl weight</span>
         <div class="wstep sm"><button data-wstep="-1" aria-label="Lighter">−</button><b>${showWt(lbNow || 0)} ${unitName()}</b><button data-wstep="1" aria-label="Heavier">+</button></div></div></section>
     ${open ? settingsPanel : `<button class="panel adjust" id="ws-open"><span><b>Advanced Settings</b><small>${pyr ? 'Rest timer, burpees, deck, reps and more' : 'Rest timer, suits, deck size, reps and more'}</small></span><i>›</i></button>`}
-    <button class="btn primary big" id="begin">Begin</button>
+    ${slotsFull ? '' : `<p class="begnote">Fill all ${SLOTS} suit slots to begin</p>`}
+    <button class="btn primary big${slotsFull ? '' : ' dis'}" id="begin">Begin</button>
     <button class="btn ghost" id="cancel">Cancel</button>
     <div id="modal"></div>`;
   document.getElementById('begin').onclick = () => {
+    if (!slotsFull) { toast([`Fill all ${SLOTS} suit slots to begin`]); render.wsOpen = true; render.wsSec = 'deck'; return refreshSetup(); }
     if (pyr && pyr.deck === 'deck' && !currentBaseline()) { render.baseFrom = 'pyramid'; toast(['Take your baseline test first. The Deck needs it for reps.']); return go('baseline'); }
     if (pyr) db.pyrLast = pyr;
     db.game = newGame(mode, db.classicLb, render.ws, render.wsFrom, render.fz, render.btc, pyr); db.game.flipped = true; save();
@@ -1725,9 +1740,9 @@ function setupClick(e) {
   if (b) { const k = b.dataset.ws, v = b.dataset.val; render.ws[k] = typeof WS_NORMAL[k] === 'number' ? +v : v; refreshSetup(); return true; }
   const su = e.target.closest('[data-wsuit]');
   if (su) {
-    const x = su.dataset.wsuit, cur = render.ws.suits;
-    if (cur.includes(x) && cur.length === 1) { toast(['Keep at least one suit in play']); return true; }
-    render.ws.suits = Object.keys(SUITS).filter(k => k === x ? !cur.includes(k) : cur.includes(k)).join('');
+    const x = su.dataset.wsuit, c = suitCounts(render.ws.suits);
+    c[x] = Math.max(0, Math.min(SLOTS - (render.ws.suits.length - c[x]), c[x] + +su.dataset.d));
+    render.ws.suits = suitsOf(c);
     refreshSetup(); return true;
   }
   const py = e.target.closest('[data-pyr]');

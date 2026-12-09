@@ -834,3 +834,17 @@ body.wood.wood-dim { background: radial-gradient(ellipse at 50% 30%, rgba(0,0,0,
    the whole screen zoom out for a moment. Clip anything past the right edge. */
 html, body { overflow-x: hidden; }
 @supports (overflow: clip) { html, body { overflow-x: clip; } }
+/* Suit slots (Advanced Settings > Cards in Play): a -/+ counter per suit, 5 slots in all */
+.wsrow > b small.slots { font-weight: 600; color: #2f7a3c; }
+.wsrow > b small.slots.bad { color: #b23a2e; }
+.sfa { margin-top: 6px; }
+.sfa-r { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px dashed var(--line); }
+.sfa-r:first-child { border-top: 0; }
+.sfa-s { width: 30px; height: 30px; border-radius: 9px; border: 2px solid currentColor; background: #fff; display: grid; place-items: center; font-size: 15px; flex: none; }
+.sfa-n { flex: 1; font-size: 15px; }
+.sfa-r.out .sfa-s { opacity: .35; background: transparent; }
+.sfa-r.out .sfa-n { color: var(--muted); }
+.sfa .wstep b { min-width: 40px; }
+.wstep button:disabled { opacity: .25; cursor: default; }
+.begnote { text-align: center; color: #f3e2a8; font-size: 13px; margin: 4px 0 8px; }
+.btn.primary.dis { opacity: .45; box-shadow: none; }
