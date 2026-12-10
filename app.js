@@ -152,17 +152,19 @@ const cardImage = (id, mode) => (mode === 'classic' && id[0] !== 'W' ? `cards/cl
 
 // Returns {main, sub} text for a card, with reps doubled when asked.
 // pct = rep intensity for this workout (Adjust settings), 100 = normal.
+// doubled = the Double Down multiplier waiting on this card: false/1, true/2, or 4 when two Double Downs stacked.
 // lvl = Fatigue level (0 when Fatigue is off). It compounds with the rep intensity setting: The Deck multiplies by
 // +10% per level, The Classic adds +1 to the card's base before intensity is applied. Doubling comes last.
 function cardLabel(id, b, doubled, mode, pct = 100, lvl = 0) {
   const c = cardInfo(id, mode);
-  const x = doubled ? 2 : 1, k = pct / 100 * (mode === 'classic' ? 1 : 1 + lvl / 10);
-  if (id === 'W2') return { main: 'NEXT CARD ×2', sub: 'Split into 2 sets if you need to' };
+  const x = doubled === true ? 2 : doubled || 1, k = pct / 100 * (mode === 'classic' ? 1 : 1 + lvl / 10);
+  const dt = x === 2 ? ' · Doubled' : x > 2 ? ` · ×${x}` : '';
+  if (id === 'W2') return x > 1 ? { main: `NEXT CARD ×${x * 2}`, sub: 'Stacks on the last Double Down' } : { main: 'NEXT CARD ×2', sub: 'Split into 2 sets if you need to' };
   if (mode === 'classic') {
     const cp = pctMul(pct, 'classic') * 100;
-    if (id === 'W1') return { main: `${R(10 + lvl, cp) * x} BURPEES`, sub: `Step-back burpees${doubled ? ' · Doubled' : ''}` };
+    if (id === 'W1') return { main: `${R(10 + lvl, cp) * x} BURPEES`, sub: `Step-back burpees${dt}` };
     const r = R(c.n + lvl, cp) * x;
-    return { main: c.suit === 'A' ? `${r} @ ${showWt(b.lb)} ${unitName().toUpperCase()}` : `${r} REP${r === 1 ? '' : 'S'}`, sub: `${c.name} · Card ${c.n}${doubled ? ' · Doubled' : ''}` };
+    return { main: c.suit === 'A' ? `${r} @ ${showWt(b.lb)} ${unitName().toUpperCase()}` : `${r} REP${r === 1 ? '' : 'S'}`, sub: `${c.name} · Card ${c.n}${dt}` };
   }
   if (id === 'W1') {
     const avg = (b.push + b.sit + b.bridge + b.curl + b.squat) / 5;
@@ -176,7 +178,7 @@ function cardLabel(id, b, doubled, mode, pct = 100, lvl = 0) {
     secSide: `${r} SEC / SIDE`, hand: `${r} / HAND`, arm: `${r} / ARM`, leg: `${r} / LEG`,
     wt: `${r} @ ${lb}`, armWt: `${r} / ARM @ ${lb}`, secWt: `${r} SEC @ ${lb}`,
   }[c.type];
-  return { main, sub: `${SUITS[c.suit].name} · Difficulty ${c.n} / 10${doubled ? ' · Doubled' : ''}` };
+  return { main, sub: `${SUITS[c.suit].name} · Difficulty ${c.n} / 10${dt}` };
 }
 
 // ---------- game ----------
@@ -205,7 +207,7 @@ function newGame(mode, lb, ws, wsFrom, fatigue, btcMin, pyr) {
     skipChain: [],     // values of cards skipped in a row
     chainPenalty: 0,   // penalty already taken for the current chain
     skips: 0,
-    doubleNext: false, // a Double Down was just completed
+    doubleNext: false, // a Double Down was just completed: 2, or 4 when two Double Downs stacked
     repeat: null,      // Double Down was the last card: repeat this card
     lastDone: null,
     log: [],           // {id, pts, note}
@@ -276,22 +278,22 @@ function completeCurrent(g) {
   const c = cardInfo(id, g.mode);
   g.skipChain = []; g.chainPenalty = 0;
   if (id === 'W2') {
-    g.done.push(id); g.log.push({ id, pts: 0, note: 'Next card doubled' }); fzTick(g);
+    g.done.push(id); g.log.push({ id, pts: 0, note: g.doubleNext && g.deck.length ? `Next card ×${dblX(g) * 2}` : 'Next card doubled' }); fzTick(g);
     if (g.deck.length === 0 && g.lastDone) {
       // Last card of the deck: do another set of the card just done.
-      g.repeat = g.lastDone; g.deck.unshift('REPEAT');
+      g.repeat = g.lastDone; g.deck.unshift('REPEAT'); g.doubleNext = false;
     } else {
-      g.doubleNext = true;
+      g.doubleNext = g.doubleNext ? dblX(g) * 2 : 2;   // a second Double Down in a row stacks: ×4
     }
     checkClean(g, toasts);
     return toasts;
   }
-  const doubled = g.doubleNext; g.doubleNext = false;
-  const L = fzLevel(g), pts = P(g, (c.value + L) * (doubled ? 2 : 1));
-  if (g.fz) g.fz.pts += pts - P(g, c.value * (doubled ? 2 : 1));
+  const x = dblX(g); g.doubleNext = false;
+  const L = fzLevel(g), pts = P(g, (c.value + L) * x);
+  if (g.fz) g.fz.pts += pts - P(g, c.value * x);
   g.points += pts; g.done.push(id); g.lastDone = id; fzTick(g);
-  g.log.push({ id, pts, note: doubled ? 'Doubled' : '' });
-  if (doubled) toasts.push(`Doubled! +${pts}`);
+  g.log.push({ id, pts, note: x === 2 ? 'Doubled' : x > 2 ? `×${x}` : '' });
+  if (x > 1) toasts.push(`${x === 2 ? 'Doubled' : `×${x}`}! +${pts}`);
   if (!c.wild) {
     g.seq.push(c);
     const b = suitBonus(g.seq);
@@ -300,6 +302,9 @@ function completeCurrent(g) {
   checkClean(g, toasts);
   return toasts;
 }
+
+// The Double Down multiplier waiting on the next card (1 = none). Older saved games stored true for ×2.
+const dblX = g => (g.doubleNext === true ? 2 : g.doubleNext || 1);
 
 function checkClean(g, toasts) {
   if (!g.cleanGiven && g.skips === 0 && (g.total || 52) === 52 && g.done.length === 52 && !g.repeat) {
@@ -527,8 +532,9 @@ function pyrSkipLine(r) {
 // Every workout starts on Normal. Changes only last for that workout, unless they're saved as a named setup
 // (db.workoutSets, shown as quick settings). suits is a string of suit letters, one per slot (5 slots; a letter can repeat to double up a suit, e.g. 'UUCAG'); skips -1 = unlimited; lb null = usual weight.
 const SUIT_SHORT = { U: 'Upper', C: 'Core', L: 'Lower', A: 'Arms', G: 'Legs' };
+// mix = which 2 wildcards: 'each' (Finisher + Double Down), 'fin' (2 Finishers) or 'dd' (2 Double Downs).
 // restAt is The Pyramid's: rest between peaks or between every card.
-const WS_NORMAL = { rest: 0, chime: true, auto: false, lb: null, wild: true, suits: Object.keys(SUITS).join(''), size: 'full', pct: 100, skips: -1, restAt: 'peaks' };
+const WS_NORMAL = { rest: 0, chime: true, auto: false, lb: null, wild: true, mix: 'each', suits: Object.keys(SUITS).join(''), size: 'full', pct: 100, skips: -1, restAt: 'peaks' };
 const WS_KEYS = Object.keys(WS_NORMAL);
 const wsNorm = ws => { const o = Object.assign({}, WS_NORMAL); WS_KEYS.forEach(k => { if (ws && ws[k] !== undefined) o[k] = ws[k]; }); return o; };
 const wsSame = (a, b) => { a = wsNorm(a); b = wsNorm(b); return WS_KEYS.every(k => a[k] === b[k]); };
@@ -538,6 +544,9 @@ const wsSet = id => wsSets().find(x => x.id === id);
 const suitCounts = suits => { const c = {}; Object.keys(SUITS).forEach(k => { c[k] = suits.split(k).length - 1; }); return c; };
 const suitsOf = c => Object.keys(SUITS).map(k => k.repeat(c[k] || 0)).join('');
 const SLOTS = 5;
+const WILD_MIX = { each: ['W1', 'W2'], fin: ['W1', 'W1'], dd: ['W2', 'W2'] };
+const MIX_NAME = { each: '1 each', fin: '2 Finishers', dd: '2 Double Downs' };
+const wildTxt = ws => (ws.wild ? (ws.mix === 'each' ? 'wildcards in' : MIX_NAME[ws.mix] || 'wildcards in') : 'no wildcards');
 // The suit part of a hand's tags: doubled suits and suits left out (empty when it's one of each).
 function suitTags(suits) {
   const c = suitCounts(suits), ks = Object.keys(SUITS), inK = ks.filter(k => c[k]), out = ks.filter(k => !c[k]);
@@ -554,7 +563,7 @@ function deckCount(ws, size = ws.size) {
   return Math.max(ws.suits.length, t - nW) + nW;
 }
 function buildDeck(ws) {
-  const suits = ws.suits.split(''), wild = ws.wild ? ['W1', 'W2'] : [];
+  const suits = ws.suits.split(''), wild = ws.wild ? (WILD_MIX[ws.mix] || WILD_MIX.each).slice() : [];
   const n = deckCount(ws) - wild.length, per = suits.map(() => Math.floor(n / suits.length));   // cards from each slot
   shuffle(suits.map((_, i) => i)).slice(0, n % suits.length).forEach(i => per[i]++);
   const ids = suits.flatMap((x, i) => shuffle(SUITS[x].cards.map((_, j) => x + (j + 1))).slice(0, per[i]));
@@ -567,7 +576,7 @@ function wsTags(ws, rm) {
   if (ws.size !== 'full') t.push(ws.size === 'half' ? 'Half deck' : 'Quick deck');
   const st = suitTags(ws.suits);
   if (st.length) t.push(st.join(' · '));
-  if (!ws.wild) t.push('No wildcards');
+  if (!ws.wild) t.push('No wildcards'); else if (WILD_MIX[ws.mix] && ws.mix !== 'each') t.push(MIX_NAME[ws.mix]);
   if (ws.pct !== 100) t.push(pctReps(ws.pct, rm));
   if (ws.skips === 0) t.push('No skips'); else if (ws.skips > 0) t.push(`${ws.skips} skips max`);
   if (ws.lb) t.push(`${showWt(ws.lb)} ${unitName()} weights`);
@@ -580,7 +589,7 @@ function wsSummary(ws) {
   ws = wsNorm(ws);
   const parts = [{ full: 'Full deck', half: 'Half deck', quick: 'Quick deck' }[ws.size] + ` (${deckCount(ws)} cards)`];
   if (suitTags(ws.suits).length) parts.push(suitTags(ws.suits).join(' · '));
-  parts.push(ws.wild ? 'wildcards in' : 'no wildcards', ws.rest ? `rest ${ws.rest}s` : 'no rest timer', `${ws.pct}% reps`,
+  parts.push(wildTxt(ws), ws.rest ? `rest ${ws.rest}s` : 'no rest timer', `${ws.pct}% reps`,
     ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : `${ws.skips} skips`);
   if (ws.lb) parts.push(`${showWt(ws.lb)} ${unitName()}`);
   return parts.join(' · ');
@@ -1018,14 +1027,15 @@ const RULES_HTML = `
     <li>A skip breaks any streak or run.</li></ul></section>
   <section class="panel rules howto"><h2>Wildcards</h2>
     <ul><li><b>Full-Body Finisher</b> (15 points): step-back burpees, 30% of the average of your five baselines.</li>
-    <li><b>Double Down</b>: the next card's reps and points are doubled. You can split it into 2 sets. If it's the last card, repeat the card you just did. Skipping the doubled card loses the double.</li>
+    <li><b>Double Down</b>: the next card's reps and points are doubled. You can split it into 2 sets. If it's the last card, repeat the card you just did. Skipping the doubled card loses the double. Two Double Downs in a row stack: the next card is ×4.</li>
+    <li>Normally you get one of each. In Advanced Settings you can pick 2 Finishers or 2 Double Downs instead.</li>
     <li>Wildcards don't break or add to streaks and runs.</li></ul></section>
   <section class="panel rules howto"><h2>The Classic</h2>
     <p>No baseline test. Every card is its suit's benchmark move and the reps are the card's number. Pick your curl weight before you start. The Finisher is 10 burpees. Scoring is the same as The Deck. Fatigue adds +1 rep per level. Rep intensity is ½, 1 or 2 sets.</p></section>
   <section class="panel rules howto"><h2>The Pyramid</h2>
     <ul>${RULES.pyramid.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>
   <section class="panel rules howto"><h2>Workout Settings</h2>
-    <p>Set these in Advanced Settings before you start. Deck size: Full (52), Half (26) or Quick (13). Rep intensity: 75%, 100% or 125% of your reps (The Classic: ½, 1 or 2 sets), and points scale with it. Skip limit, rest timer between cards, wildcards in or out, and your 5 suit slots (drop a suit and double up another, up to 5x). Save a setup to reuse it from Quick Settings.</p></section>
+    <p>Set these in Advanced Settings before you start. Deck size: Full (52), Half (26) or Quick (13). Rep intensity: 75%, 100% or 125% of your reps (The Classic: ½, 1 or 2 sets), and points scale with it. Skip limit, rest timer between cards, wildcards in or out (and which 2: one of each, 2 Finishers or 2 Double Downs), and your 5 suit slots (drop a suit and double up another, up to 5x). Save a setup to reuse it from Quick Settings.</p></section>
   <section class="panel rules howto"><h2>Fatigue</h2>
     <p>Every 5 cards you complete, you go up a level, with no cap. Each level adds 10% to your reps (The Classic: +1 rep) and +1 point to every card. Wildcards count toward a level and skips don't. Skip 2 or more in a row and you drop a level. In the Pyramid, Fatigue doubles the top card of each peak instead.</p></section>
   <section class="panel rules howto"><h2>Beat the Clock</h2>
@@ -1544,7 +1554,7 @@ function setup() {
   const mode = render.mode || 'deck', ws = render.ws = wsNorm(render.ws), st = modeStats(mode), open = render.wsOpen;
   // The Pyramid always uses every suit and builds its own climb, so suits and deck size don't apply.
   const pyr = mode === 'pyramid' ? (render.pyr = pyrNorm(render.pyr)) : null, lbm = pyr ? pyr.deck : mode;
-  if (pyr) { ws.suits = WS_NORMAL.suits; ws.size = 'full'; }
+  if (pyr) { ws.suits = WS_NORMAL.suits; ws.size = 'full'; ws.mix = 'each'; }
   const nCards = pyr ? pyrCount(pyr, render.fz, ws.wild) : deckCount(ws);
   const sc = suitCounts(ws.suits), slotsFull = ws.suits.length === SLOTS;   // suit slots must add up to 5 before Begin
   const defLb = lbm === 'classic' ? db.classicLb : (currentBaseline() || {}).lb;
@@ -1566,11 +1576,13 @@ function setup() {
       + (pyr && ws.rest ? row('Rest between', seg('restAt', [['peaks', 'Peaks'], ['cards', 'Cards']]), 'cards includes between peaks') : '')
       + tog('chime', 'Chime when rest ends', ws.rest ? '' : 'Turn on a rest timer to use this')
       + tog('auto', 'Auto-start timed cards', 'Planks, wall sits and holds start when the card flips'))}
-    ${pyr ? `<div class="wsline">${tog('wild', 'Burpees', 'Full-body finisher at the top of a random peak (or the monster peak)')}</div>` : sec('deck', 'Cards in Play', `${deckCount(ws)} cards · ${slotsFull ? (suitTags(ws.suits).join(' · ') || 'all 5 suits') : `${ws.suits.length} of ${SLOTS} slots`} · wildcards ${ws.wild ? 'in' : 'out'}`,
+    ${pyr ? `<div class="wsline">${tog('wild', 'Burpees', 'Full-body finisher at the top of a random peak (or the monster peak)')}</div>` : sec('deck', 'Cards in Play', `${deckCount(ws)} cards · ${slotsFull ? (suitTags(ws.suits).join(' · ') || 'all 5 suits') : `${ws.suits.length} of ${SLOTS} slots`} · ${ws.wild ? (ws.mix === 'each' ? 'wildcards in' : MIX_NAME[ws.mix]) : 'wildcards out'}`,
       `<div class="wsrow"><b>Suits in play <small class="slots${slotsFull ? '' : ' bad'}">${ws.suits.length} of ${SLOTS} slots filled</small></b><div class="sfa">${Object.keys(SUITS).map(x => `<div class="sfa-r${sc[x] ? '' : ' out'}"><span class="sfa-s" style="color:${SUITS[x].color}">${SUITS[x].symbol}</span><span class="sfa-n">${SUIT_SHORT[x]}</span>
         <div class="wstep sm"><button data-wsuit="${x}" data-d="-1" aria-label="Fewer ${SUIT_SHORT[x]}"${sc[x] ? '' : ' disabled'}>−</button><b>${sc[x]}x</b><button data-wsuit="${x}" data-d="1" aria-label="More ${SUIT_SHORT[x]}"${slotsFull ? ' disabled' : ''}>+</button></div></div>`).join('')}</div></div>`
       + row('Deck size', seg('size', [['full', `Full ${deckCount(ws, 'full')}`], ['half', `Half ${deckCount(ws, 'half')}`], ['quick', `Quick ${deckCount(ws, 'quick')}`]], 'seg3'))
-      + tog('wild', 'Wildcards', 'Finisher and Double Down'))}
+      + tog('wild', 'Wildcards', ws.wild ? 'Pick your mix of 2' : 'Finisher and Double Down')
+      + (ws.wild ? `<div class="wmix">${[['each', 'W1', 'W2', '1 Each', 'Normal'], ['fin', 'W1', 'W1', '2× Finisher', 'more burpees'], ['dd', 'W2', 'W2', '2× Double Down', 'more doubles']].map(([v, a, b, t, sub]) =>
+        `<button class="${ws.mix === v ? 'on' : ''}" data-ws="mix" data-val="${v}"><span class="wpr"><img src="cards/${a}.webp" alt=""><img src="cards/${b}.webp" alt=""></span>${t}<small>${sub}</small></button>`).join('')}</div>` : ''))}
     ${sec('challenge', 'Challenge', `${pctReps(ws.pct, lbm)} · ${ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : ws.skips + ' skips'}`,
       (pyr ? row('Deck', `<div class="seg"><button class="${pyr.deck === 'deck' ? 'on' : ''}" data-pyr="deck" data-val="deck">The Deck</button><button class="${pyr.deck === 'classic' ? 'on' : ''}" data-pyr="deck" data-val="classic">The Classic</button></div>
         <p class="muted small pyrnote">The Deck: 10 exercises per suit, reps from your baseline. The Classic: one move per suit, reps = card number.</p>`, 'sets how reps work') : '')
@@ -1818,25 +1830,26 @@ function play() {
   const isRepeat = !!g.repeat;
   const id = isRepeat ? g.repeat : g.deck[0];
   const RM = repsMode(g), c = cardInfo(id, RM);
-  const L = fzLevel(g), dbl = g.doubleNext && !isRepeat;
+  // A Double Down as the very last card turns into a repeat set, so it shows no stacking.
+  const L = fzLevel(g), dbl = isRepeat || (id === 'W2' && g.deck.length === 1) ? 1 : dblX(g);
   const lab = cardLabel(id, g.baseline, dbl, RM, ws.pct, L);
   // The card's line under the reps spells out anything changing them: Fatigue's level and the rep intensity
   // (applied in that order, then Double Down), plus what the card is worth.
   const inten = ws.pct !== 100 ? ` × ${pctTxt(ws.pct, RM)}` : '';
   if (id !== 'W2' && ((g.fz && L) || inten)) {
-    const worth = P(g, (c.value + L) * (dbl ? 2 : 1));
+    const worth = P(g, (c.value + L) * dbl);
     const base = id === 'W1' ? (RM === 'classic' ? 10 : 0) : c.n;
     let add;
     if (RM === 'classic') add = L ? (inten ? `(${base} + ${L} fatigue)${inten}` : `${base} + ${L} fatigue`) : `${base}${inten}`;
     else add = [L ? `+${L * 10}% fatigue` : '', inten ? pctReps(ws.pct, RM) : ''].filter(Boolean).join(' · ');
-    lab.sub = `${add}${dbl ? ' · doubled' : ''} · worth ${worth} pt${worth === 1 ? "" : "s"}`;
+    lab.sub = `${add}${dbl === 2 ? ' · doubled' : dbl > 2 ? ` · ×${dbl}` : ''} · worth ${worth} pt${worth === 1 ? "" : "s"}`;
   }
   const left = g.deck.length - 1;
   // Timed cards (planks, wall sit, farmer's hold) get a countdown timer, in the style picked in Settings.
   const secs = c.type && c.type.startsWith('sec') ? parseInt(lab.main, 10) : 0;
   $app.innerHTML = `
     ${scorebar(g, left)}${g.pyr ? pyrStrip(g) : fzRibbon(g)}
-    ${g.doubleNext && !isRepeat ? `<p class="banner dd">Double Down! Reps and points are doubled on this card.</p>` : ''}
+    ${dbl > 1 ? `<p class="banner dd">${id === 'W2' ? `Double Down again! Next card is ×${dbl * 2}: reps and points.` : dbl === 2 ? 'Double Down! Reps and points are doubled on this card.' : `Double Double! Reps and points ×${dbl} on this card.`}</p>` : ''}
     ${isRepeat ? `<p class="banner dd">Double Down was the last card. Do another set of this card.</p>` : ''}
     <div class="card${g.fz || g.pyr ? ' fzcard' : ''}${secs && timerPref().style === 'integrated' ? ' timed' : ''}${!pref().howTo && id[0] !== 'W' ? ' nohow' : ''}">
       <img src="${cardImage(id, RM)}" alt="${esc(c.name)}">
@@ -1940,7 +1953,7 @@ function timeUp(g) {
   const m = document.getElementById('modal'); if (m) m.innerHTML = '';
   const gate = g.pyr && g.pyr.gate != null;   // between peaks there's no card showing
   const id = gate ? null : g.repeat || g.deck[0], c = id && id !== 'REPEAT' ? cardInfo(id, repsMode(g)) : null;
-  const lab = c ? cardLabel(id, g.baseline, g.doubleNext && !g.repeat, repsMode(g), wsNorm(g.ws).pct, fzLevel(g)) : null;
+  const lab = c ? cardLabel(id, g.baseline, g.repeat ? 1 : dblX(g), repsMode(g), wsNorm(g.ws).pct, fzLevel(g)) : null;
   const t = document.getElementById('btc-t'); if (t) { t.textContent = '0:00'; t.closest('.clk').classList.add('red'); }
   document.body.insertAdjacentHTML('beforeend', `<div class="btc-ov tu-dim"></div><div class="btc-ov tu-stamp${first && motionOn() ? ' pop' : ''}">TIME!</div>
     <div class="btc-ov tu-bar"><p>${c ? 'Did you finish this card?' : 'Time ran out between peaks.'}</p>${c ? `<div class="muted small">${esc(c.name)}${lab && id !== 'W2' ? ` · ${esc(lab.main.toLowerCase())}` : ''}</div>` : ''}
