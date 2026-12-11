@@ -1818,6 +1818,14 @@ function wsManage(id, confirmDel) {
   }
 }
 
+// The line under the reps stays between the two corner numbers. If its top line can't fit on one line, it
+// drops to a slightly smaller size (still readable mid-set).
+function fitSub(el) {
+  const m = el && el.querySelector('.m'); if (!m) return;
+  el.classList.remove('tight');
+  if (m.getClientRects().length > 1) el.classList.add('tight');
+}
+
 function play() {
   const g = db.game;
   if (!g) return go('menu');
@@ -1842,7 +1850,9 @@ function play() {
     let add;
     if (RM === 'classic') add = L ? (inten ? `(${base} + ${L} fatigue)${inten}` : `${base} + ${L} fatigue`) : `${base}${inten}`;
     else add = [L ? `+${L * 10}% fatigue` : '', inten ? pctReps(ws.pct, RM) : ''].filter(Boolean).join(' · ');
-    lab.sub = `${add}${dbl === 2 ? ' · doubled' : dbl > 2 ? ` · ×${dbl}` : ''} · worth ${worth} pt${worth === 1 ? "" : "s"}`;
+    // Two planned lines: the math on top, what the card is worth underneath (keeps clear of the corner numbers).
+    lab.sub = `${add}${dbl === 2 ? ' · doubled' : dbl > 2 ? ` · ×${dbl}` : ''}`;
+    lab.worth = `worth ${worth} pt${worth === 1 ? "" : "s"}`;
   }
   const left = g.deck.length - 1;
   // Timed cards (planks, wall sit, farmer's hold) get a countdown timer, in the style picked in Settings.
@@ -1854,7 +1864,7 @@ function play() {
     <div class="card${g.fz || g.pyr ? ' fzcard' : ''}${secs && timerPref().style === 'integrated' ? ' timed' : ''}${!pref().howTo && id[0] !== 'W' ? ' nohow' : ''}">
       <img src="${cardImage(id, RM)}" alt="${esc(c.name)}">
       <div class="pill${lab.main.length > 14 ? ' long' : ''}">${esc(lab.main)}</div>
-      <div class="sub">${esc(lab.sub)}</div>
+      <div class="sub"><span class="m">${esc(lab.sub)}</span>${lab.worth ? `<span class="w">${esc(lab.worth)}</span>` : ''}</div>
     </div>
     ${secs ? Timer.markup(secs, c) : ''}
     <div class="actions">
@@ -1865,6 +1875,7 @@ function play() {
       </div>
     </div>
     <div id="modal"></div>`;
+  fitSub($app.querySelector('.card .sub'));
   if (secs) Timer.wire(secs, c);
   if (g.btc) Clock.start(g);
   // A new card on screen: flip sound, or the wildcard sound. play.delay lets a bonus/skip/shuffle sound go first.

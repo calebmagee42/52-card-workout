@@ -56,7 +56,9 @@ h2 { font: 700 20px/1.2 Georgia, "Times New Roman", serif; margin: 0 0 10px; }
   background: #1c1c1e; color: #fff; font-weight: 800; border-radius: 999px; white-space: nowrap;
   padding: 2.2cqw 5.5cqw; font-size: 5.2cqw;
 }
-.card .sub { position: absolute; left: 8%; right: 8%; top: 92.6%; text-align: center; color: #8a8273; font-size: 3.1cqw; transform: translateY(-50%); }
+.card .sub { position: absolute; left: 19%; right: 19%; top: 92.6%; text-align: center; color: #8a8273; font-size: 3.1cqw; line-height: 1.25; transform: translateY(-50%); }
+.card .sub .w { display: block; font-weight: 700; color: #6f6858; }
+.card .sub.tight .m { font-size: 2.7cqw; }
 .dd { text-align: center; }
 .actions { margin-top: 6px; }
 .two { display: flex; gap: 10px; }
