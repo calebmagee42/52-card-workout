@@ -96,31 +96,35 @@ const MENU_BACK = 'cards/back-menu.svg';
 // (GAUNTLET). A clean deck upgrades the border once the workout is over: Fatigue = Damascus, Beat the Clock = brass,
 // no modifier = platinum, both = the blackout edition (black and gold card with a carbon band).
 // Only a full 52-card deck counts as clean (no clean border or bonus for a Half or Quick deck). The secret Galaxy card
-// replaces Blackout when that workout was also at 15 min Beat the Clock and 125% reps.
+// replaces Blackout when that workout was also at 15 min Beat the Clock and 2x reps (125% before 2x existed).
 // h is a game or a saved hand: {fz, btc, clean}. clean is only known after the workout, so a game in play never has it.
 const fullDeck = h => h.mode === 'pyramid' || !h.total || h.total === 52;   // the Pyramid has its own clean rule
 const pctOf = h => (h && h.ws && h.ws.pct) || 100;
-// Rep intensity. The Deck scales reps by 75/100/125%. The Classic's reps are small, so the same three settings mean
-// ½, 1 or 2 sets of each card instead (the 75/100/125 value is kept so the badge chevrons stay 1/2/3).
-// Points follow the multiplier in both modes. rm = the mode whose reps are used (a Pyramid uses its deck's).
-const pctMul = (pct, rm) => { pct = pct || 100; return rm === 'classic' ? ({ 75: 0.5, 125: 2 }[pct] || 1) : pct / 100; };
-const pctTxt = (pct, rm) => { pct = pct || 100; return rm === 'classic' ? ({ 75: '½ sets', 125: '2 sets' }[pct] || '1 set') : `${pct}%`; };
-const pctReps = (pct, rm) => rm === 'classic' ? pctTxt(pct, rm) : `${pct || 100}% reps`;
+// Rep intensity: 0.5x, 1x, 1.5x or 2x the reps (stored as 50/100/150/200), the same in every mode; reps round up.
+// Points follow the multiplier. Workouts saved before this used 75/100/125: The Deck read those as a %, The Classic
+// as ½, 1 or 2 sets, and they keep that meaning. rm = the mode whose reps are used (a Pyramid uses its deck's).
+const PCTS = [50, 100, 150, 200];
+const pctOld = pct => pct === 75 || pct === 125;
+const pctMul = (pct, rm) => { pct = pct || 100; return rm === 'classic' && pctOld(pct) ? (pct === 75 ? 0.5 : 2) : pct / 100; };
+const pctTxt = (pct, rm) => { pct = pct || 100; return pctOld(pct) ? (rm === 'classic' ? (pct === 75 ? '½ sets' : '2 sets') : `${pct}%`) : `${pct / 100}x`; };
+const pctReps = (pct, rm) => `${pctTxt(pct, rm)}${pctOld(pct) && rm === 'classic' ? '' : ' reps'}`;
+// Badge chevrons: 1-3 for 0.5x/1x/1.5x (old 75/100/125); 2x is the 4th tier.
+const pctTier = pct => ({ 50: 1, 75: 1, 150: 3, 125: 3, 200: 4 }[pct] || 2);
 const repsModeOf = h => !h ? 'deck' : h.mode === 'pyramid' ? (h.pyr && h.pyr.deck) || 'deck' : h.mode || 'deck';
 const btcMinOf = h => !h || !h.btc ? 0 : typeof h.btc === 'number' ? h.btc : h.btc.min;
 function lookOf(h) {
   if (!h) return '';
   const f = !!h.fz, t = !!h.btc;
-  if (isClean(h) && fullDeck(h)) return f && t ? (btcMinOf(h) === 15 && pctOf(h) === 125 ? 'gx' : 'bo') : f ? 'dm' : t ? 'br' : 'pt';
+  if (isClean(h) && fullDeck(h)) return f && t ? (btcMinOf(h) === 15 && (pctOf(h) === 200 || pctOf(h) === 125) ? 'gx' : 'bo') : f ? 'dm' : t ? 'br' : 'pt';
   return f && t ? 'ti' : f ? 'fz' : t ? 'cu' : '';
 }
 // The card back with its difficulty marks (cards/backs/, built by tools/make_backs.py): the rank badge shows the rep
-// intensity (1-3 chevrons for 75/100/125%), the inner band on Beat the Clock borders shows the minutes (45/30/15).
+// intensity (chevrons, see pctTier), the inner band on Beat the Clock borders shows the minutes (45/30/15).
 // The Pyramid's backs are the sandstone pyramid in the same metals; a Monster peak adds a gold capstone.
 function backOf(mode, h) {
   const m = mode === 'pyramid' ? (h && h.pyr && h.pyr.kind === 'monster' ? 'monster' : 'pyramid') : CARD_BACKS[mode] ? mode : 'deck', look = lookOf(h);
   if (look === 'gx') return `cards/backs/${m}-gx.svg`;
-  const pct = [75, 100, 125].includes(pctOf(h)) ? pctOf(h) : 100, min = btcMinOf(h);
+  const pct = [75, 100, 125, 125][pctTier(pctOf(h)) - 1], min = btcMinOf(h);   // TODO S5: own 2x tier backs
   return `cards/backs/${m}-${look || 'plain'}-${pct}${['cu', 'ti', 'br', 'bo'].includes(look) ? '-' + ([15, 30, 45].includes(min) ? min : 15) : ''}.svg`;
 }
 // The nameplate shown on a hand (results, hand page, history row; short = the history row). Fatigue's level and points,
@@ -228,10 +232,10 @@ function newGame(mode, lb, ws, wsFrom, fatigue, btcMin, pyr) {
 // but gives up the time bonus.
 const BTC_RATE = { 15: 5, 30: 2, 45: 1 };
 const btcMult = (ws, rm) => { ws = wsNorm(ws); const f = { full: 1, half: 0.5, quick: 0.25 }[ws.size] || 1, parts = [];
-  if (ws.pct !== 100) parts.push(rm === 'classic' ? pctTxt(ws.pct, rm) : `${ws.pct}%`); if (f !== 1) parts.push(f === 0.5 ? '½ deck' : '¼ deck');
+  if (ws.pct !== 100) parts.push(pctTxt(ws.pct, rm)); if (f !== 1) parts.push(f === 0.5 ? '½ deck' : '¼ deck');
   return { k: pctMul(ws.pct, rm) * f, parts }; };
 const btcLeft = g => { const b = g.btc; return b.stopped != null ? b.stopped : b.paused != null ? b.paused : Math.max(0, b.end - Date.now()); };
-// The time bonus line: "4 full min × 5 pts × 125%".
+// The time bonus line: "4 full min × 5 pts × 1.5x".
 const btcMath = (b, ws, rm) => `${b.mins} full min × ${BTC_RATE[b.min]} pt${BTC_RATE[b.min] === 1 ? '' : 's'}${btcMult(ws, rm).parts.map(x => ` × ${x}`).join('')}`;
 
 // ---------- Fatigue (a per-workout switch on the Shuffled screen) ----------
@@ -245,7 +249,7 @@ function fzTick(g) {
   if (g.fz.n % 5 === 0) { g.fz.level++; g.fz.top = Math.max(g.fz.top, g.fz.level); g.fzUp = g.fz.level; }
 }
 
-// Points follow the rep intensity (Adjust settings): 125% reps = 125% points, rounded to the nearest point.
+// Points follow the rep intensity (Advanced Settings): 1.5x reps = 1.5x points, rounded to the nearest point.
 const P = (g, v) => Math.round(v * pctMul(g.ws && g.ws.pct, repsMode(g)));
 
 function suitBonus(seq) {
@@ -589,7 +593,7 @@ function wsSummary(ws) {
   ws = wsNorm(ws);
   const parts = [{ full: 'Full deck', half: 'Half deck', quick: 'Quick deck' }[ws.size] + ` (${deckCount(ws)} cards)`];
   if (suitTags(ws.suits).length) parts.push(suitTags(ws.suits).join(' · '));
-  parts.push(wildTxt(ws), ws.rest ? `rest ${ws.rest}s` : 'no rest timer', `${ws.pct}% reps`,
+  parts.push(wildTxt(ws), ws.rest ? `rest ${ws.rest}s` : 'no rest timer', pctReps(ws.pct),
     ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : `${ws.skips} skips`);
   if (ws.lb) parts.push(`${showWt(ws.lb)} ${unitName()}`);
   return parts.join(' · ');
@@ -1031,11 +1035,11 @@ const RULES_HTML = `
     <li>Normally you get one of each. In Advanced Settings you can pick 2 Finishers or 2 Double Downs instead.</li>
     <li>Wildcards don't break or add to streaks and runs.</li></ul></section>
   <section class="panel rules howto"><h2>The Classic</h2>
-    <p>No baseline test. Every card is its suit's benchmark move and the reps are the card's number. Pick your curl weight before you start. The Finisher is 10 burpees. Scoring is the same as The Deck. Fatigue adds +1 rep per level. Rep intensity is ½, 1 or 2 sets.</p></section>
+    <p>No baseline test. Every card is its suit's benchmark move and the reps are the card's number. Pick your curl weight before you start. The Finisher is 10 burpees. Scoring is the same as The Deck. Fatigue adds +1 rep per level. Rep intensity works the same as The Deck.</p></section>
   <section class="panel rules howto"><h2>The Pyramid</h2>
     <ul>${RULES.pyramid.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>
   <section class="panel rules howto"><h2>Workout Settings</h2>
-    <p>Set these in Advanced Settings before you start. Deck size: Full (52), Half (26) or Quick (13). Rep intensity: 75%, 100% or 125% of your reps (The Classic: ½, 1 or 2 sets), and points scale with it. Skip limit, rest timer between cards, wildcards in or out (and which 2: one of each, 2 Finishers or 2 Double Downs), and your 5 suit slots (drop a suit and double up another, up to 5x). Save a setup to reuse it from Quick Settings.</p></section>
+    <p>Set these in Advanced Settings before you start. Deck size: Full (52), Half (26) or Quick (13). Rep intensity: 0.5x, 1x, 1.5x or 2x your reps (rounded up), and points scale with it. Skip limit, rest timer between cards, wildcards in or out (and which 2: one of each, 2 Finishers or 2 Double Downs), and your 5 suit slots (drop a suit and double up another, up to 5x). Save a setup to reuse it from Quick Settings.</p></section>
   <section class="panel rules howto"><h2>Fatigue</h2>
     <p>Every 5 cards you complete, you go up a level, with no cap. Each level adds 10% to your reps (The Classic: +1 rep) and +1 point to every card. Wildcards count toward a level and skips don't. Skip 2 or more in a row and you drop a level. In the Pyramid, Fatigue doubles the top card of each peak instead.</p></section>
   <section class="panel rules howto"><h2>Beat the Clock</h2>
@@ -1586,7 +1590,7 @@ function setup() {
     ${sec('challenge', 'Challenge', `${pctReps(ws.pct, lbm)} · ${ws.skips < 0 ? 'unlimited skips' : ws.skips === 0 ? 'no skips' : ws.skips + ' skips'}`,
       (pyr ? row('Deck', `<div class="seg"><button class="${pyr.deck === 'deck' ? 'on' : ''}" data-pyr="deck" data-val="deck">The Deck</button><button class="${pyr.deck === 'classic' ? 'on' : ''}" data-pyr="deck" data-val="classic">The Classic</button></div>
         <p class="muted small pyrnote">The Deck: 10 exercises per suit, reps from your baseline. The Classic: one move per suit, reps = card number.</p>`, 'sets how reps work') : '')
-      + row('Rep intensity', seg('pct', lbm === 'classic' ? [[75, '½ sets'], [100, '1 set'], [125, '2 sets']] : [[75, '75%'], [100, '100%'], [125, '125%']], 'seg3'), 'points scale too')
+      + row('Rep intensity', seg('pct', PCTS.map(v => [v, pctTxt(v)]), 'seg4'), 'points scale too')
       + row('Skip limit', seg('skips', [[-1, 'Unlimited'], [3, '3'], [0, 'None']], 'seg3')))}
     ${tags.length ? `<p class="wstagnote">This hand will be tagged <b>${esc(tags.join(' · '))}</b> in your history.</p>` : ''}
     ${custom || from ? '<button class="wsreset" data-qs="normal">Back to Normal</button>' : ''}</section>`;
@@ -1743,7 +1747,7 @@ function setupClick(e) {
     if (wireQsHold.fired) { wireQsHold.fired = false; return true; }
     const id = q.dataset.qs;
     if (id === 'normal') { render.ws = wsNorm(); render.wsFrom = null; }
-    else if (id !== 'custom' && wsSet(id)) { render.ws = wsNorm(wsSet(id).ws); render.wsFrom = id; }
+    else if (id !== 'custom' && wsSet(id)) { render.ws = wsNorm(wsSet(id).ws); if (pctOld(render.ws.pct)) render.ws.pct = render.ws.pct === 75 ? 50 : 150; /* a setup saved before 4 slots */ render.wsFrom = id; }
     refreshSetup(); return true;
   }
   const a = e.target.closest('[data-wsec]');

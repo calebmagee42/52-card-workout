@@ -356,6 +356,7 @@ h2.label { font: 700 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Ro
 .switch.off { opacity: .45; cursor: default; }
 .switch.static { cursor: default; }
 .seg.seg3 { grid-template-columns: 1fr 1fr 1fr; }
+.seg.seg4 { grid-template-columns: repeat(4, 1fr); }
 .seg.mini { flex: none; width: 120px; margin: 0; }
 .seg.mini button { padding: 7px; }
 .adv h3 { margin: 14px 0 0; font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
