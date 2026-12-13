@@ -3,21 +3,26 @@
 
 Run from the repo root:  python3 tools/make_backs.py
 Bases are the hand-made cards/back-<mode>[-<look>].svg files; this script only adds marks on top.
-  - Rank badge (top center): black shield, 1/2/3 gold chevrons = 75/100/125% reps. Rim matches the border metal.
+  - Rank badge (top center): black shield, 1/2/3 gold chevrons = 0.5x/1x/1.5x reps (75/100/125% before 2x existed).
+    Rim matches the border metal. 2x = 3 chevrons on a face in the card back's own color (Deck green, Classic red,
+    Pyramid sandstone, Galaxy starry violet) inside a gold double rim; Blackout flips to a gold face with black chevrons.
   - Beat the Clock inner band: 45 min = left side, 30 = both sides, 15 = full loop into the plate, plate text lit.
     Small end caps light up with their segment. Beat the Clock borders have the bottom plate raised onto the band.
   - Clean borders: one long CLEAN | DECK plate with the badge on top (on the band line for Beat the Clock borders).
-  - Galaxy (secret): Blackout + 15 min + 125% reps, nebula back, ZENITH plate.
+  - Galaxy (secret): Blackout + 15 min + 2x reps, nebula back, ZENITH plate.
 Output names: <mode>-<look>-<pct>[-<min>].svg, look = plain, fz, cu, ti, pt, dm, br, bo; and <mode>-gx.svg.
 The Pyramid: the sandstone art (cards/back-pyramid.svg) is set inside each metal border; the clean plate reads
-CLEAN | CLIMB. Monster backs are the same with a gold capstone on the tip.
+CLEAN | CLIMB. Its Blackout swaps the sandstone for carbon fiber and a solid gold pyramid. Monster backs are the same with a gold capstone on the tip.
 """
 import os, re, random
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 CARDS = os.path.join(ROOT, 'cards')
 OUT = os.path.join(CARDS, 'backs')
 MODES = ('deck', 'classic')
-PCTS = {75: 1, 100: 2, 125: 3}
+PCTS = {75: 1, 100: 2, 125: 3, 200: 4}
+# The 2x badge face: the card back's own color (top, bottom of the gradient), or a fill from the back itself.
+FACE = {'deck': ('#2a7a52', '#0c2d1f'), 'classic': ('#b5322a', '#4a0f0b'), 'pyramid': ('#d6ab70', '#6b4423'),
+        'monster': ('#d6ab70', '#6b4423'), 'bo': ('#fff1b8', '#b8862a'), 'gx': 'url(#gxring)'}
 BAND = {  # band, highlight, text glow, empty groove
     'cu': ('#e8935f', '#ffd7b5', '#ff9a4a', '#2a160b'), 'ti': ('#b9a6ff', '#f1ecff', '#9d7dff', '#1d1a24'),
     'br': ('#e6be4f', '#fff2c4', '#ffcf5a', '#2a2008'), 'bo': ('#e2c26a', '#fff3c8', '#ffd36a', '#141414'),
@@ -28,12 +33,25 @@ D = '''<defs><linearGradient id="g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0
 I, R_ = 37, 14
 L, R, T, B = I, 600 - I, I, 840 - I
 
-def rank(n, rim):
+def rank(n, rim, face=None):
     cx, top, w, h = 300, 4, 76, 92
-    s = (f'<g filter="url(#sh)"><path d="M{cx-w/2} {top} H{cx+w/2} V{top+h*.55} Q{cx+w/2} {top+h*.85} {cx} {top+h} '
-         f'Q{cx-w/2} {top+h*.85} {cx-w/2} {top+h*.55}Z" fill="url(#badge)" stroke="{rim}" stroke-width="5"/></g>')
+    d = f'M{cx-w/2} {top} H{cx+w/2} V{top+h*.55} Q{cx+w/2} {top+h*.85} {cx} {top+h} Q{cx-w/2} {top+h*.85} {cx-w/2} {top+h*.55}Z'
+    if n < 4:
+        s = f'<g filter="url(#sh)"><path d="{d}" fill="url(#badge)" stroke="{rim}" stroke-width="5"/></g>'
+    else:  # 2x: face in the back's color, gold double rim, all 3 chevrons lit
+        f = FACE[face]
+        s = ''
+        if isinstance(f, tuple):
+            s, f = (f'<defs><linearGradient id="face2x" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{f[0]}"/>'
+                    f'<stop offset="1" stop-color="{f[1]}"/></linearGradient></defs>'), 'url(#face2x)'
+        s += f'<g filter="url(#sh)"><path d="{d}" fill="{f}" stroke="url(#g5)" stroke-width="8"/></g>'
+        if face == 'gx': s += f'<path d="{d}" fill="url(#gxstp)"/>'
+        s += f'<path d="{d}" fill="none" stroke="url(#g5)" stroke-width="1.6" transform="translate(300 50) scale(.8) translate(-300 -50)"/>'
     for i in range(3):
         y, on = 62.5 - i * 17, i < n
+        if n >= 4 and face == 'bo':  # Blackout's 2x: gold face, black chevrons
+            s += (f'<path d="M{cx-22} {y} L{cx} {y-13} L{cx+22} {y} L{cx+22} {y+7} L{cx} {y-6} L{cx-22} {y+7}Z" fill="#141414" stroke="#5a3a0a" stroke-width="1.5"/>')
+            continue
         s += (f'<path d="M{cx-22} {y} L{cx} {y-13} L{cx+22} {y} L{cx+22} {y+7} L{cx} {y-6} L{cx-22} {y+7}Z" '
               f'fill="{"url(#g5)" if on else "#33363b"}" stroke="{"#5a3a0a" if on else "#1a1c1f"}" stroke-width="1.5"/>')
     return s
@@ -58,14 +76,14 @@ def glow_defs(color):
             f'<filter id="txtglow" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="3" result="b"/><feFlood flood-color="{color}"/><feComposite in2="b" operator="in" result="c"/>'
             '<feMerge><feMergeNode in="c"/><feMergeNode in="c"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>')
 
-def badge_only(base, n, rim, word):
+def badge_only(base, n, rim, word, face=None):
     """Borders without Beat the Clock: badge on top; clean borders swap the top plate for the long one (plate stays put)."""
     m = TOP_PLATE.search(base)
     extra = ''
     if m: base, extra = base.replace(m.group(0), ''), long_plate(m.group(0), 26, word)
-    return base.replace('</svg>', D + extra + rank(n, rim) + '</svg>')
+    return base.replace('</svg>', D + extra + rank(n, rim, face) + '</svg>')
 
-def with_band(base, n, mins, look, rim, word):
+def with_band(base, n, mins, look, rim, word, face=None):
     band, hi, glow, groove = BAND[look]
     m = TOP_PLATE.search(base)
     if m: base, lp, topw = base.replace(m.group(0), ''), long_plate(m.group(0), T, word), 182
@@ -88,7 +106,7 @@ def with_band(base, n, mins, look, rim, word):
     if mins == 15: lp = re.sub(r'fill="#[0-9a-f]{6}">(CLEAN|DECK|CLIMB)<', r'fill="#ffffff" filter="url(#txtglow)">\1<', lp)
     tops = cap(sl, T, 90, 'sl' in lit, band, rim) + cap(sr, T, 90, 'sr' in lit, band, rim)
     PL = '<g transform="translate(300 814)">'
-    out = base.replace(PL, D + glow_defs(glow) + t + PL, 1).replace('</svg>', caps + lp + tops + rank(n, rim) + '</svg>')
+    out = base.replace(PL, D + glow_defs(glow) + t + PL, 1).replace('</svg>', caps + lp + tops + rank(n, rim, face) + '</svg>')
     if mins == 15:  # light up the bottom plate's words
         out = re.sub(r'(<g transform="translate\(300 814\)">.*?<text[^>]*?)fill="#[0-9a-fA-F]{6}"([^>]*>)',
                      lambda mm: mm.group(1) + 'fill="#ffffff" filter="url(#txtglow)"' + mm.group(2), out, count=1, flags=re.S)
@@ -145,6 +163,12 @@ CAPSTONE = ('<path d="M300 150 L366 185 L234 185 Z" fill="url(#capg)" stroke="#f
             '<path d="M300 150 L300 185 L234 185 Z" fill="#fff" opacity=".18"/>'
             '<defs><linearGradient id="capg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1b8"/><stop offset=".5" stop-color="#e2b23f"/><stop offset="1" stop-color="#8a6416"/></linearGradient></defs>')
 
+def pyramid_blackout(s):
+    """The Pyramid's Blackout art: carbon fiber field, black stone, a solid gold stepped pyramid, gold title."""
+    s = s.replace('fill="url(#st)"', 'fill="url(#cf)"')
+    s = s.replace('fill="#3e2714" stroke="#e7c46a" stroke-width="4"', 'fill="url(#g5)" stroke="#5a3a0a" stroke-width="3"')
+    return s.replace('fill="#6b4423"', 'fill="#0b0b0d"').replace('fill="#3e2714"', 'fill="#18181c"').replace('fill="#fbf1d8"', 'fill="#e7c46a"')
+
 def pyramid_base(rd, mode, look):
     """The sandstone pyramid inside a metal border (borrowed from the Deck's metal backs). Monster adds the capstone."""
     sand = rd('back-pyramid.svg')
@@ -160,23 +184,25 @@ def pyramid_base(rd, mode, look):
 def build(word='DECK', modes=MODES, src=CARDS, out=OUT, prefix=''):
     os.makedirs(out, exist_ok=True)
     _rd = lambda f: strip_meta(open(os.path.join(src, f)).read())
-    def rd(f):
+    def rd(f, gx=False):
         m = re.match(r'back-(pyramid|monster)(?:-([a-z]+))?\.svg$', f)
-        return pyramid_base(_rd, m.group(1), m.group(2)) if m else _rd(f)
+        if not m: return _rd(f)
+        s = pyramid_base(_rd, m.group(1), m.group(2))
+        return pyramid_blackout(s) if m.group(2) == 'bo' and not gx else s
     n_files = 0
     def put(name, svg):
         nonlocal n_files
         open(os.path.join(out, prefix + name + '.svg'), 'w').write(svg); n_files += 1
     for mode in modes:
         for pct, n in PCTS.items():
-            put(f'{mode}-plain-{pct}', badge_only(rd(f'back-{mode}.svg'), n, 'url(#g5)', word))
+            put(f'{mode}-plain-{pct}', badge_only(rd(f'back-{mode}.svg'), n, 'url(#g5)', word, mode))
             for look in ('fz', 'pt', 'dm'):
-                put(f'{mode}-{look}-{pct}', badge_only(rd(f'back-{mode}-{look}.svg'), n, 'url(#fzsteel)', word))
+                put(f'{mode}-{look}-{pct}', badge_only(rd(f'back-{mode}-{look}.svg'), n, 'url(#fzsteel)', word, mode))
             for look in ('cu', 'ti', 'br', 'bo'):
                 rim = 'url(#custeel)' if look == 'cu' else 'url(#fzsteel)'
                 for mins in (15, 30, 45):
-                    put(f'{mode}-{look}-{pct}-{mins}', with_band(rd(f'back-{mode}-{look}.svg'), n, mins, look, rim, word))
-        put(f'{mode}-gx', with_band(galaxy_base(rd(f'back-{mode}-bo.svg'), mode), 3, 15, 'gx', 'url(#fzsteel)', word))
+                    put(f'{mode}-{look}-{pct}-{mins}', with_band(rd(f'back-{mode}-{look}.svg'), n, mins, look, rim, word, 'bo' if look == 'bo' else mode))
+        put(f'{mode}-gx', with_band(galaxy_base(rd(f'back-{mode}-bo.svg', gx=True), mode), 4, 15, 'gx', 'url(#fzsteel)', word, 'gx'))
     return n_files
 
 if __name__ == '__main__':
