@@ -5,7 +5,7 @@ Run from the repo root:  python3 tools/make_backs.py
 Bases are the hand-made cards/back-<mode>[-<look>].svg files; this script only adds marks on top.
   - Rank badge (top center): black shield, 1/2/3 gold chevrons = 0.5x/1x/1.5x reps (75/100/125% before 2x existed).
     Rim matches the border metal. 2x = 3 chevrons on a face in the card back's own color (Deck green, Classic red,
-    Pyramid sandstone; Blackout carbon fiber, Galaxy starry violet) inside a gold double rim.
+    Pyramid sandstone, Galaxy starry violet) inside a gold double rim; Blackout flips to a gold face with black chevrons.
   - Beat the Clock inner band: 45 min = left side, 30 = both sides, 15 = full loop into the plate, plate text lit.
     Small end caps light up with their segment. Beat the Clock borders have the bottom plate raised onto the band.
   - Clean borders: one long CLEAN | DECK plate with the badge on top (on the band line for Beat the Clock borders).
@@ -22,7 +22,7 @@ MODES = ('deck', 'classic')
 PCTS = {75: 1, 100: 2, 125: 3, 200: 4}
 # The 2x badge face: the card back's own color (top, bottom of the gradient), or a fill from the back itself.
 FACE = {'deck': ('#2a7a52', '#0c2d1f'), 'classic': ('#b5322a', '#4a0f0b'), 'pyramid': ('#d6ab70', '#6b4423'),
-        'monster': ('#d6ab70', '#6b4423'), 'bo': 'url(#cf)', 'gx': 'url(#gxring)'}
+        'monster': ('#d6ab70', '#6b4423'), 'bo': ('#fff1b8', '#b8862a'), 'gx': 'url(#gxring)'}
 BAND = {  # band, highlight, text glow, empty groove
     'cu': ('#e8935f', '#ffd7b5', '#ff9a4a', '#2a160b'), 'ti': ('#b9a6ff', '#f1ecff', '#9d7dff', '#1d1a24'),
     'br': ('#e6be4f', '#fff2c4', '#ffcf5a', '#2a2008'), 'bo': ('#e2c26a', '#fff3c8', '#ffd36a', '#141414'),
@@ -49,6 +49,9 @@ def rank(n, rim, face=None):
         s += f'<path d="{d}" fill="none" stroke="url(#g5)" stroke-width="1.6" transform="translate(300 50) scale(.8) translate(-300 -50)"/>'
     for i in range(3):
         y, on = 62.5 - i * 17, i < n
+        if n >= 4 and face == 'bo':  # Blackout's 2x: gold face, black chevrons
+            s += (f'<path d="M{cx-22} {y} L{cx} {y-13} L{cx+22} {y} L{cx+22} {y+7} L{cx} {y-6} L{cx-22} {y+7}Z" fill="#141414" stroke="#5a3a0a" stroke-width="1.5"/>')
+            continue
         s += (f'<path d="M{cx-22} {y} L{cx} {y-13} L{cx+22} {y} L{cx+22} {y+7} L{cx} {y-6} L{cx-22} {y+7}Z" '
               f'fill="{"url(#g5)" if on else "#33363b"}" stroke="{"#5a3a0a" if on else "#1a1c1f"}" stroke-width="1.5"/>')
     return s
