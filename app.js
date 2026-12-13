@@ -124,7 +124,7 @@ function lookOf(h) {
 function backOf(mode, h) {
   const m = mode === 'pyramid' ? (h && h.pyr && h.pyr.kind === 'monster' ? 'monster' : 'pyramid') : CARD_BACKS[mode] ? mode : 'deck', look = lookOf(h);
   if (look === 'gx') return `cards/backs/${m}-gx.svg`;
-  const pct = [75, 100, 125, 125][pctTier(pctOf(h)) - 1], min = btcMinOf(h);   // TODO S5: own 2x tier backs
+  const pct = [75, 100, 125, 200][pctTier(pctOf(h)) - 1], min = btcMinOf(h);
   return `cards/backs/${m}-${look || 'plain'}-${pct}${['cu', 'ti', 'br', 'bo'].includes(look) ? '-' + ([15, 30, 45].includes(min) ? min : 15) : ''}.svg`;
 }
 // The nameplate shown on a hand (results, hand page, history row; short = the history row). Fatigue's level and points,
@@ -1045,7 +1045,7 @@ const RULES_HTML = `
   <section class="panel rules howto"><h2>Beat the Clock</h2>
     <p>Pick 15, 30 or 45 minutes. The rest timer is off. When time runs out, the workout ends. Finish the deck first and every full minute left earns a bonus: +5 a minute (15), +2 (30) or +1 (45). That's multiplied by your rep intensity, halved for a Half deck and quartered for a Quick deck. Pausing the clock gives up the bonus.</p></section>
   <section class="panel rules howto"><h2>Card Backs</h2>
-    <p>Every workout saves a card back that shows how it went. Fatigue: iron. Beat the Clock: copper. Both: titanium (Gauntlet). A clean deck (all 52, no skips) upgrades it: platinum, Damascus with Fatigue, brass with Beat the Clock, Blackout with both. The badge at the top shows your rep intensity (1 to 3 chevrons). On Beat the Clock backs, the inner band fills more the less time you chose, and at 15 minutes the plate lights up. Rumor has it there's one card nobody's seen yet…</p></section>`;
+    <p>Every workout saves a card back that shows how it went. Fatigue: iron. Beat the Clock: copper. Both: titanium (Gauntlet). A clean deck (all 52, no skips) upgrades it: platinum, Damascus with Fatigue, brass with Beat the Clock, Blackout with both. The badge at the top shows your rep intensity: 1 to 3 chevrons for 0.5x to 1.5x, and at 2x the shield turns your card's color with a gold rim. On Beat the Clock backs, the inner band fills more the less time you chose, and at 15 minutes the plate lights up. Rumor has it there's one card nobody's seen yet…</p></section>`;
 // Workout timer preferences live on this device (with the rest of the local data; guests keep them until the app closes).
 function timerPref() { db.prefs = db.prefs || {}; return Object.assign({ style: 'full', leadIn: true }, db.prefs.timer); }
 function setTimerPref(k, v) { db.prefs = db.prefs || {}; db.prefs.timer = Object.assign(timerPref(), { [k]: v }); save(); render(); }
