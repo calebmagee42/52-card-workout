@@ -12,7 +12,7 @@ Bases are the hand-made cards/back-<mode>[-<look>].svg files; this script only a
   - Galaxy (secret): Blackout + 15 min + 2x reps, nebula back, ZENITH plate.
 Output names: <mode>-<look>-<pct>[-<min>].svg, look = plain, fz, cu, ti, pt, dm, br, bo; and <mode>-gx.svg.
 The Pyramid: the sandstone art (cards/back-pyramid.svg) is set inside each metal border; the clean plate reads
-CLEAN | CLIMB. Monster backs are the same with a gold capstone on the tip.
+CLEAN | CLIMB. Its Blackout swaps the sandstone for carbon fiber and a solid gold pyramid. Monster backs are the same with a gold capstone on the tip.
 """
 import os, re, random
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -160,6 +160,12 @@ CAPSTONE = ('<path d="M300 150 L366 185 L234 185 Z" fill="url(#capg)" stroke="#f
             '<path d="M300 150 L300 185 L234 185 Z" fill="#fff" opacity=".18"/>'
             '<defs><linearGradient id="capg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1b8"/><stop offset=".5" stop-color="#e2b23f"/><stop offset="1" stop-color="#8a6416"/></linearGradient></defs>')
 
+def pyramid_blackout(s):
+    """The Pyramid's Blackout art: carbon fiber field, black stone, a solid gold stepped pyramid, gold title."""
+    s = s.replace('fill="url(#st)"', 'fill="url(#cf)"')
+    s = s.replace('fill="#3e2714" stroke="#e7c46a" stroke-width="4"', 'fill="url(#g5)" stroke="#5a3a0a" stroke-width="3"')
+    return s.replace('fill="#6b4423"', 'fill="#0b0b0d"').replace('fill="#3e2714"', 'fill="#18181c"').replace('fill="#fbf1d8"', 'fill="#e7c46a"')
+
 def pyramid_base(rd, mode, look):
     """The sandstone pyramid inside a metal border (borrowed from the Deck's metal backs). Monster adds the capstone."""
     sand = rd('back-pyramid.svg')
@@ -175,9 +181,11 @@ def pyramid_base(rd, mode, look):
 def build(word='DECK', modes=MODES, src=CARDS, out=OUT, prefix=''):
     os.makedirs(out, exist_ok=True)
     _rd = lambda f: strip_meta(open(os.path.join(src, f)).read())
-    def rd(f):
+    def rd(f, gx=False):
         m = re.match(r'back-(pyramid|monster)(?:-([a-z]+))?\.svg$', f)
-        return pyramid_base(_rd, m.group(1), m.group(2)) if m else _rd(f)
+        if not m: return _rd(f)
+        s = pyramid_base(_rd, m.group(1), m.group(2))
+        return pyramid_blackout(s) if m.group(2) == 'bo' and not gx else s
     n_files = 0
     def put(name, svg):
         nonlocal n_files
@@ -191,7 +199,7 @@ def build(word='DECK', modes=MODES, src=CARDS, out=OUT, prefix=''):
                 rim = 'url(#custeel)' if look == 'cu' else 'url(#fzsteel)'
                 for mins in (15, 30, 45):
                     put(f'{mode}-{look}-{pct}-{mins}', with_band(rd(f'back-{mode}-{look}.svg'), n, mins, look, rim, word, 'bo' if look == 'bo' else mode))
-        put(f'{mode}-gx', with_band(galaxy_base(rd(f'back-{mode}-bo.svg'), mode), 4, 15, 'gx', 'url(#fzsteel)', word, 'gx'))
+        put(f'{mode}-gx', with_band(galaxy_base(rd(f'back-{mode}-bo.svg', gx=True), mode), 4, 15, 'gx', 'url(#fzsteel)', word, 'gx'))
     return n_files
 
 if __name__ == '__main__':
