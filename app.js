@@ -218,7 +218,7 @@ function newGame(mode, lb, ws, wsFrom, fatigue, btcMin, pyr) {
     fz: fatigue ? { n: 0, level: 0, top: 0, lost: 0, pts: 0 } : null,   // Fatigue: cards counted, level, best level, levels lost, points earned
     // Beat the Clock: minutes, when time runs out, ms left while paused (null = running), ms left once stopped,
     // paused once (no time bonus), last-minute chime done, time ran out.
-    btc: btcMin ? { min: btcMin, end: Date.now() + btcMin * 60000, paused: null, stopped: null, forfeit: false, chimed: false, out: false } : null,
+    btc: btcMin ? { min: btcMin, lim: btcLimit(btcMin, ws, plan ? pyr.deck : mode, fatigue, plan && pyr), end: Date.now() + btcLimit(btcMin, ws, plan ? pyr.deck : mode, fatigue, plan && pyr) * 60000, paused: null, stopped: null, forfeit: false, chimed: false, out: false } : null,
   };
   // The Pyramid: the climb in order (pm runs alongside deck: peak, column, card in the column), the peaks, and gate =
   // the peak waiting on the between-peaks screen.
@@ -234,6 +234,21 @@ const BTC_RATE = { 15: 5, 30: 2, 45: 1 };
 const btcMult = (ws, rm) => { ws = wsNorm(ws); const f = { full: 1, half: 0.5, quick: 0.25 }[ws.size] || 1, parts = [];
   if (ws.pct !== 100) parts.push(pctTxt(ws.pct, rm)); if (f !== 1) parts.push(f === 0.5 ? '½ deck' : '¼ deck');
   return { k: pctMul(ws.pct, rm) * f, parts }; };
+// The time limit: the minutes picked (15/30/45, the tier) stretched by how many more reps the workout holds, so a
+// tier is the same pace whatever is stacked on it. Rep intensity multiplies it (0.5x shrinks it). Fatigue adds the
+// reps its levels pile on over the deck: The Classic's +1 rep a level against the cards' own reps, The Deck's +10% a
+// level averaged over the deck, and the Pyramid's doubled top cards (1 more card per peak of that size).
+function btcLimit(min, ws, rm, fz, pyr) {
+  ws = wsNorm(ws); let k = pctMul(ws.pct, rm);
+  if (fz && pyr) k *= 1 + 1 / (pyr.kind === 'monster' ? 10 : pyr.size);
+  else if (fz) {
+    const n = deckCount(ws), wild = ws.wild ? WILD_MIX[ws.mix] || WILD_MIX.each : [], fin = wild.filter(x => x === 'W1').length;
+    let lv = 0; for (let i = 0; i < n; i++) lv += Math.floor(i / 5);
+    k *= rm === 'classic' ? 1 + lv / ((n - wild.length) * 5.5 + fin * 10) : 1 + lv / n / 10;
+  }
+  return Math.max(1, Math.ceil(min * k - 1e-9));
+}
+const btcLim = b => b.lim || b.min;   // workouts before the scaled limit ran for exactly their tier
 const btcLeft = g => { const b = g.btc; return b.stopped != null ? b.stopped : b.paused != null ? b.paused : Math.max(0, b.end - Date.now()); };
 // The time bonus line: "4 full min × 5 pts × 1.5x".
 const btcMath = (b, ws, rm) => `${b.mins} full min × ${BTC_RATE[b.min]} pt${BTC_RATE[b.min] === 1 ? '' : 's'}${btcMult(ws, rm).parts.map(x => ` × ${x}`).join('')}`;
@@ -351,7 +366,7 @@ function finishGame(g) {
     const cleared = g.deck.length === 0 && !b.out && left > 0, mins = Math.floor(left / 60000);
     const bonus = cleared && !b.forfeit ? Math.round(mins * BTC_RATE[b.min] * btcMult(g.ws, repsMode(g)).k) : 0;
     if (bonus) { g.points += bonus; g.log.push({ id: 'BTC', pts: bonus, note: 'Beat the Clock', bonus: true }); }
-    btc = { min: b.min, used: Math.round((b.min * 60000 - left) / 1000), left: Math.floor(left / 1000), mins, bonus, cleared, out: b.out, paused: b.forfeit };
+    btc = { min: b.min, lim: btcLim(b), used: Math.round((btcLim(b) * 60000 - left) / 1000), left: Math.floor(left / 1000), mins, bonus, cleared, out: b.out, paused: b.forfeit };
   }
   const result = {
     date: new Date().toISOString(), mode: g.mode || 'deck', points: g.points,
@@ -1043,7 +1058,7 @@ const RULES_HTML = `
   <section class="panel rules howto"><h2>Fatigue</h2>
     <p>Every 5 cards you complete, you go up a level, with no cap. Each level adds 10% to your reps (The Classic: +1 rep) and +1 point to every card. Wildcards count toward a level and skips don't. Skip 2 or more in a row and you drop a level. In the Pyramid, Fatigue doubles the top card of each peak instead.</p></section>
   <section class="panel rules howto"><h2>Beat the Clock</h2>
-    <p>Pick 15, 30 or 45 minutes. The rest timer is off. When time runs out, the workout ends. Finish the deck first and every full minute left earns a bonus: +5 a minute (15), +2 (30) or +1 (45). That's multiplied by your rep intensity, halved for a Half deck and quartered for a Quick deck. Pausing the clock gives up the bonus.</p></section>
+    <p>Pick 15, 30 or 45 minutes. That's your pace: rep intensity and Fatigue stretch the clock to match the extra reps (0.5x shrinks it). The rest timer is off. When time runs out, the workout ends. Finish the deck first and every full minute left earns a bonus: +5 a minute (15), +2 (30) or +1 (45). That's multiplied by your rep intensity, halved for a Half deck and quartered for a Quick deck. Pausing the clock gives up the bonus.</p></section>
   <section class="panel rules howto"><h2>Card Backs</h2>
     <p>Every workout saves a card back that shows how it went. Fatigue: iron. Beat the Clock: copper. Both: titanium (Gauntlet). A clean deck (all 52, no skips) upgrades it: platinum, Damascus with Fatigue, brass with Beat the Clock, Blackout with both. The badge at the top shows your rep intensity: 1 to 3 chevrons for 0.5x to 1.5x, and at 2x the shield turns your card's color with a gold rim (on Blackout it goes solid gold). On Beat the Clock backs, the inner band fills more the less time you chose, and at 15 minutes the plate lights up. Rumor has it there's one card nobody's seen yet…</p></section>`;
 // Workout timer preferences live on this device (with the rest of the local data; guests keep them until the app closes).
@@ -1601,6 +1616,8 @@ function setup() {
     ${render.modOpen ? `<label class="switch"><span><b>Fatigue ${em}</b><small>${pyr ? 'Do the top card of every peak twice' : `Every 5 cards: ${mode === 'classic' ? '+1 rep' : 'reps +10%'} and +1 point per card`}</small></span><input type="checkbox" data-fz="1"${render.fz ? ' checked' : ''}><i></i></label>
     <label class="switch"><span><b>Beat the Clock ${em}</b><small>${pyr ? 'Finish the climb' : 'Clear the deck'} before time runs out. Rest timer is off.</small></span><input type="checkbox" data-btc="1"${render.btc ? ' checked' : ''}><i></i></label>
     ${render.btc ? `<div class="seg seg3">${[15, 30, 45].map(m => `<button class="${render.btc === m ? 'on' : ''}" data-btcmin="${m}">${m} min</button>`).join('')}</div>
+    ${(() => { const lim = btcLimit(render.btc, ws, lbm, render.fz, pyr), why = [ws.pct !== 100 ? pctReps(ws.pct, lbm) : '', render.fz ? 'Fatigue' : ''].filter(Boolean);
+      return lim === render.btc ? '' : `<p class="btcnote">Time limit: <b>${lim} min</b> · ${render.btc}-min pace${why.map(x => ` × ${x}`).join('')}</p>`; })()}
     <p class="btcnote">Each full minute left: <b>+${BTC_RATE[render.btc]} pt${BTC_RATE[render.btc] === 1 ? '' : 's'}</b>${mul.parts.length ? ` × ${mul.parts.join(' × ')}` : ''}</p>` : ''}` : ''}</section>`;
   const pseg = (k, opts, cls = '') => `<div class="seg ${cls}">${opts.map(([v, l]) => `<button class="${pyr[k] === v ? 'on' : ''}" data-pyr="${k}" data-val="${v}">${l}</button>`).join('')}</div>`;
   const nPk = pyr && (pyr.kind === 'monster' ? 1 : pyr.peaks), perPk = pyr && (pyr.kind === 'monster' ? 95 : 2 * pyr.size - 1) + (render.fz ? (pyr.kind === 'monster' ? 5 : 1) : 0);
@@ -2226,7 +2243,7 @@ function results() {
 }
 // Results: the Beat the Clock panel (time used against time left, and the time bonus).
 function btcPanel(r) {
-  const b = r.btc, total = b.min * 60, w = Math.min(100, Math.round(b.used / total * 100));
+  const b = r.btc, total = btcLim(b) * 60, w = Math.min(100, Math.round(b.used / total * 100));
   const why = b.out ? 'Clear the deck before time runs out to earn it' : b.paused ? 'The clock was paused, so there is no time bonus'
     : !b.cleared ? 'Clear the whole deck to earn it' : esc(btcMath(b, r.ws, repsModeOf(r)));
   return `<section class="panel btcp"><h2>Beat the Clock · ${b.min} min</h2><div class="tbar${b.out ? ' out' : ''}"><i style="width:${b.out ? 100 : w}%"></i></div>
