@@ -7,7 +7,8 @@ Bases are the hand-made cards/back-<mode>[-<look>].svg files; this script only a
     Rim matches the border metal. 2x = 3 chevrons on a face in the card back's own color (Deck green, Classic red,
     Pyramid sandstone, Galaxy starry violet) inside a gold double rim; Blackout flips to a gold face with black chevrons.
   - Beat the Clock inner band: 45 min = left side, 30 = both sides, 15 = full loop into the plate, plate text lit.
-    Small end caps light up with their segment. Beat the Clock borders have the bottom plate raised onto the band.
+    Small end caps light up with their segment. A cleared deck lights the plate's words at every level; a missed one
+    (copper, titanium) uses the -x template: the app draws each arm (side, then bottom) as far as the workout got. Beat the Clock borders have the bottom plate raised onto the band.
   - Clean borders: one long CLEAN | DECK plate with the badge on top (on the band line for Beat the Clock borders).
   - Galaxy (secret): Blackout + 15 min + 2x reps, nebula back, ZENITH plate.
 Output names: <mode>-<look>-<pct>[-<min>].svg, look = plain, fz, cu, ti, pt, dm, br, bo; and <mode>-gx.svg.
@@ -83,7 +84,7 @@ def badge_only(base, n, rim, word, face=None):
     if m: base, extra = base.replace(m.group(0), ''), long_plate(m.group(0), 26, word)
     return base.replace('</svg>', D + extra + rank(n, rim, face) + '</svg>')
 
-def with_band(base, n, mins, look, rim, word, face=None):
+def with_band(base, n, mins, look, rim, word, face=None, tpl=False):
     band, hi, glow, groove = BAND[look]
     m = TOP_PLATE.search(base)
     if m: base, lp, topw = base.replace(m.group(0), ''), long_plate(m.group(0), T, word), 182
@@ -99,15 +100,28 @@ def with_band(base, n, mins, look, rim, word, face=None):
     lit = {45: {'sl', 'cl'}, 30: {'sl', 'sr', 'cl', 'cr'}, 15: {'sl', 'sr', 'cl', 'cr', 'pl', 'pr'}}[mins]
     path = lambda p, c, w, x='': f'<path d="{p}" fill="none" stroke="{c}" stroke-width="{w}" stroke-linecap="round"{x}/>'
     t = ''.join(path(p, '#0a1f15', 14) for p in full) + ''.join(path(p, groove, 10) for p in full)
-    t += '<g filter="url(#glow)">' + ''.join(path(p, band, 10) for p in segs) + '</g>' + ''.join(path(p, hi, 2.5, ' opacity=".9"') for p in segs)
     cx, cy = L + R_ * .3, B - R_ * .3
-    caps = (cap(cx, cy, -45, 'cl' in lit, band, rim) + cap(600 - cx, cy, 45, 'cr' in lit, band, rim)
-            + cap(pl, B, 90, 'pl' in lit, band, rim) + cap(pr, B, 90, 'pr' in lit, band, rim))
+    if tpl:  # a missed deck: each arm (side, then bottom) is one line the app draws out as far as the workout got
+        q = R_ * 1.55   # length of a rounded corner
+        side, arm = (sl - L - R_) + (B - T - 2 * R_) + q, (sl - L - R_) + (B - T - 2 * R_) + q + q + (pl - L - R_)
+        arms = {'L': left + botl.replace('M', ' L', 1), 'R': right + botr.replace('M', ' L', 1)}
+        dash = lambda k: f' data-arm="{k}" pathLength="{arm:.1f}" stroke-dasharray="0 9999" opacity="0"'
+        t += '<g filter="url(#glow)">' + ''.join(path(d, band, 10, dash(k)) for k, d in arms.items()) + '</g>' + ''.join(path(d, hi, 2.5, dash(k + 'h')) for k, d in arms.items())
+        lit = set()
+        on = lambda k, x, y, a: cap(x, y, a, False, band, rim) + f'<g data-cap="{k}" opacity="0">' + cap(x, y, a, True, band, rim) + '</g>'
+        caps = on('cl', cx, cy, -45) + on('cr', 600 - cx, cy, 45) + on('pl', pl, B, 90) + on('pr', pr, B, 90)
+        base = base.replace('<svg ', f'<svg data-side="{side:.1f}" data-arm="{arm:.1f}" ', 1)
+    else:
+        t += '<g filter="url(#glow)">' + ''.join(path(p, band, 10) for p in segs) + '</g>' + ''.join(path(p, hi, 2.5, ' opacity=".9"') for p in segs)
+        caps = (cap(cx, cy, -45, 'cl' in lit, band, rim) + cap(600 - cx, cy, 45, 'cr' in lit, band, rim)
+                + cap(pl, B, 90, 'pl' in lit, band, rim) + cap(pr, B, 90, 'pr' in lit, band, rim))
     if mins == 15: lp = re.sub(r'fill="#[0-9a-f]{6}">(CLEAN|DECK|CLIMB)<', r'fill="#ffffff" filter="url(#txtglow)">\1<', lp)
-    tops = cap(sl, T, 90, 'sl' in lit, band, rim) + cap(sr, T, 90, 'sr' in lit, band, rim)
+    tops = (cap(sl, T, 90, False, band, rim) + f'<g data-cap="sl" opacity="0">' + cap(sl, T, 90, True, band, rim) + '</g>'
+            + cap(sr, T, 90, False, band, rim) + f'<g data-cap="sr" opacity="0">' + cap(sr, T, 90, True, band, rim) + '</g>') if tpl else \
+           cap(sl, T, 90, 'sl' in lit, band, rim) + cap(sr, T, 90, 'sr' in lit, band, rim)
     PL = '<g transform="translate(300 814)">'
     out = base.replace(PL, D + glow_defs(glow) + t + PL, 1).replace('</svg>', caps + lp + tops + rank(n, rim, face) + '</svg>')
-    if mins == 15:  # light up the bottom plate's words
+    if not tpl:  # a cleared deck lights up the bottom plate's words at every level
         out = re.sub(r'(<g transform="translate\(300 814\)">.*?<text[^>]*?)fill="#[0-9a-fA-F]{6}"([^>]*>)',
                      lambda mm: mm.group(1) + 'fill="#ffffff" filter="url(#txtglow)"' + mm.group(2), out, count=1, flags=re.S)
     return out.replace(PL, f'<g transform="translate(300 {B})">')
@@ -202,6 +216,8 @@ def build(word='DECK', modes=MODES, src=CARDS, out=OUT, prefix=''):
                 rim = 'url(#custeel)' if look == 'cu' else 'url(#fzsteel)'
                 for mins in (15, 30, 45):
                     put(f'{mode}-{look}-{pct}-{mins}', with_band(rd(f'back-{mode}-{look}.svg'), n, mins, look, rim, word, 'bo' if look == 'bo' else mode))
+                    if look in ('cu', 'ti'):  # the deck wasn't cleared in time: the app fills the band to the cards done
+                        put(f'{mode}-{look}-{pct}-{mins}-x', with_band(rd(f'back-{mode}-{look}.svg'), n, mins, look, rim, word, mode, tpl=True))
         put(f'{mode}-gx', with_band(galaxy_base(rd(f'back-{mode}-bo.svg', gx=True), mode), 4, 15, 'gx', 'url(#fzsteel)', word, 'gx'))
     return n_files
 
