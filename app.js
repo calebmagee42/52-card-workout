@@ -121,11 +121,38 @@ function lookOf(h) {
 // The card back with its difficulty marks (cards/backs/, built by tools/make_backs.py): the rank badge shows the rep
 // intensity (chevrons, see pctTier), the inner band on Beat the Clock borders shows the minutes (45/30/15).
 // The Pyramid's backs are the sandstone pyramid in the same metals; a Monster peak adds a gold capstone.
+// A Beat the Clock deck that wasn't cleared in time (copper or titanium) has its inner band drawn only as far as the
+// workout got: both arms run down from the badge together, and a bottom piece lights only once its side is full.
+// The -x template is loaded once and filled in here; until it arrives the img shows it empty, then gets swapped.
+const BACK_TPL = {}, BACK_FILLED = {};
+const btcMissed = h => !!(h && h.btc && typeof h.btc === 'object' && h.btc.cleared === false && ['cu', 'ti'].includes(lookOf(h)));
+const btcDone = h => Math.min(0.97, (h.cards || 0) / (h.total || 52));
+function fillBack(url, frac) {
+  const key = url + '#' + frac; if (BACK_FILLED[key]) return BACK_FILLED[key];
+  let t = BACK_TPL[url]; const side = +t.match(/data-side="([\d.]+)"/)[1], arm = +t.match(/data-arm="([\d.]+)"/)[1];
+  const lim = { 45: [side, 0], 30: [side, side], 15: [arm, arm] }[+url.match(/-(15|30|45)-x\.svg$/)[1]];
+  const len = { L: lim[0] * frac, R: lim[1] * frac };
+  t = t.replace(/data-arm="(L|R)(h?)" pathLength="([\d.]+)" stroke-dasharray="0 9999" opacity="0"/g, (m, k, hi, pl) =>
+    `data-arm="${k}${hi}" pathLength="${pl}" stroke-dasharray="${len[k].toFixed(1)} 9999" opacity="${len[k] > 0.5 ? (hi ? 0.9 : 1) : 0}"`);
+  const lit = { sl: len.L > 0.5, sr: len.R > 0.5, cl: len.L >= side - 1, cr: len.R >= side - 1, pl: len.L >= arm - 1, pr: len.R >= arm - 1 };
+  t = t.replace(/data-cap="(\w+)" opacity="0"/g, (m, k) => `data-cap="${k}" opacity="${lit[k] ? 1 : 0}"`);
+  return BACK_FILLED[key] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(t);
+}
+function missedBack(url, frac) {
+  url = url.replace(/\.svg$/, '-x.svg'); frac = Math.round(frac * 100) / 100;
+  if (BACK_TPL[url]) return fillBack(url, frac);
+  if (!BACK_TPL[url + '?']) BACK_TPL[url + '?'] = fetch(url).then(r => r.text()).then(t => {
+    BACK_TPL[url] = t;
+    document.querySelectorAll('img').forEach(i => { const s = i.getAttribute('src') || ''; if (s.startsWith(url + '#')) i.src = fillBack(url, +s.slice(url.length + 1)); });
+  }).catch(() => { delete BACK_TPL[url + '?']; });
+  return url + '#' + frac;
+}
 function backOf(mode, h) {
   const m = mode === 'pyramid' ? (h && h.pyr && h.pyr.kind === 'monster' ? 'monster' : 'pyramid') : CARD_BACKS[mode] ? mode : 'deck', look = lookOf(h);
   if (look === 'gx') return `cards/backs/${m}-gx.svg`;
   const pct = [75, 100, 125, 200][pctTier(pctOf(h)) - 1], min = btcMinOf(h);
-  return `cards/backs/${m}-${look || 'plain'}-${pct}${['cu', 'ti', 'br', 'bo'].includes(look) ? '-' + ([15, 30, 45].includes(min) ? min : 15) : ''}.svg`;
+  const url = `cards/backs/${m}-${look || 'plain'}-${pct}${['cu', 'ti', 'br', 'bo'].includes(look) ? '-' + ([15, 30, 45].includes(min) ? min : 15) : ''}.svg`;
+  return btcMissed(h) ? missedBack(url, btcDone(h)) : url;
 }
 // The nameplate shown on a hand (results, hand page, history row; short = the history row). Fatigue's level and points,
 // Beat the Clock's minutes and time bonus, CLEAN for a clean deck.
@@ -1056,7 +1083,7 @@ const RULES_HTML = `
   <section class="panel rules howto"><h2>Beat the Clock</h2>
     <p>Pick a pace: Blitz (15 minutes), Rush (30) or Steady (45). Boosts add time: 1.5x reps +50%, 2x +100%, Fatigue +50% (0.5x takes 50% off). The rest timer is off. When time runs out, the workout ends. Finish the deck first and every full minute left earns a bonus: +5 a minute (Blitz), +2 (Rush) or +1 (Steady). That's multiplied by your rep intensity, halved for a Half deck and quartered for a Quick deck. Pausing the clock gives up the bonus.</p></section>
   <section class="panel rules howto"><h2>Card Backs</h2>
-    <p>Every workout saves a card back that shows how it went. Fatigue: iron. Beat the Clock: copper. Both: titanium (Gauntlet). A clean deck (all 52, no skips) upgrades it: platinum, Damascus with Fatigue, brass with Beat the Clock, Blackout with both. The badge at the top shows your rep intensity: 1 to 3 chevrons for 0.5x to 1.5x, and at 2x the shield turns your card's color with a gold rim (on Blackout it goes solid gold). On Beat the Clock backs, the inner band fills more the faster the pace you chose, and at Blitz the plate lights up. Rumor has it there's one card nobody's seen yet…</p></section>`;
+    <p>Every workout saves a card back that shows how it went. Fatigue: iron. Beat the Clock: copper. Both: titanium (Gauntlet). A clean deck (all 52, no skips) upgrades it: platinum, Damascus with Fatigue, brass with Beat the Clock, Blackout with both. The badge at the top shows your rep intensity: 1 to 3 chevrons for 0.5x to 1.5x, and at 2x the shield turns your card's color with a gold rim (on Blackout it goes solid gold). On Beat the Clock backs, the inner band fills more the faster the pace you chose. Clear the deck in time and the plate lights up; run out of time and the band only fills as far as you got. Rumor has it there's one card nobody's seen yet…</p></section>`;
 // Workout timer preferences live on this device (with the rest of the local data; guests keep them until the app closes).
 function timerPref() { db.prefs = db.prefs || {}; return Object.assign({ style: 'full', leadIn: true }, db.prefs.timer); }
 function setTimerPref(k, v) { db.prefs = db.prefs || {}; db.prefs.timer = Object.assign(timerPref(), { [k]: v }); save(); render(); }
