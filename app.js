@@ -1613,7 +1613,7 @@ function setup() {
     <label class="switch"><span><b>Beat the Clock ${em}</b><small>${pyr ? 'Finish the climb' : 'Clear the deck'} before time runs out. Rest timer is off.</small></span><input type="checkbox" data-btc="1"${render.btc ? ' checked' : ''}><i></i></label>
     ${render.btc ? `<div class="seg seg3">${[15, 30, 45].map(m => `<button class="${render.btc === m ? 'on' : ''}" data-btcmin="${m}">${BTC_NAME[m]}<small>${btcLimit(m, ws, lbm, render.fz, pyr)} min</small></button>`).join('')}</div>
     ${(() => { const lim = btcLimit(render.btc, ws, lbm, render.fz, pyr), why = [ws.pct !== 100 ? pctReps(ws.pct, lbm) : '', render.fz ? 'Fatigue' : ''].filter(Boolean);
-      return lim === render.btc ? '' : `<p class="btcnote">Time limit: <b>${lim} min</b> · ${BTC_NAME[render.btc]} pace${why.map(x => ` × ${x}`).join('')}</p>`; })()}
+      return lim === render.btc ? '' : `<p class="btcnote">Time limit: <b>${lim} min</b> · ${BTC_NAME[render.btc]} ${render.btc} min${why.map(x => ` ${ws.pct < 100 && x !== 'Fatigue' ? '−' : '+'} ${x}`).join('')}</p>`; })()}
     <p class="btcnote">Each full minute left: <b>+${BTC_RATE[render.btc]} pt${BTC_RATE[render.btc] === 1 ? '' : 's'}</b>${mul.parts.length ? ` × ${mul.parts.join(' × ')}` : ''}</p>` : ''}` : ''}</section>`;
   const pseg = (k, opts, cls = '') => `<div class="seg ${cls}">${opts.map(([v, l]) => `<button class="${pyr[k] === v ? 'on' : ''}" data-pyr="${k}" data-val="${v}">${l}</button>`).join('')}</div>`;
   const nPk = pyr && (pyr.kind === 'monster' ? 1 : pyr.peaks), perPk = pyr && (pyr.kind === 'monster' ? 95 : 2 * pyr.size - 1) + (render.fz ? (pyr.kind === 'monster' ? 5 : 1) : 0);
