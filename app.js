@@ -236,18 +236,12 @@ const BTC_NAME = { 15: 'Blitz', 30: 'Rush', 45: 'Steady' };
 const btcMult = (ws, rm) => { ws = wsNorm(ws); const f = { full: 1, half: 0.5, quick: 0.25 }[ws.size] || 1, parts = [];
   if (ws.pct !== 100) parts.push(pctTxt(ws.pct, rm)); if (f !== 1) parts.push(f === 0.5 ? '½ deck' : '¼ deck');
   return { k: pctMul(ws.pct, rm) * f, parts }; };
-// The time limit: the minutes picked (15/30/45, the tier) stretched by how many more reps the workout holds, so a
-// tier is the same pace whatever is stacked on it. Rep intensity multiplies it (0.5x shrinks it). Fatigue adds the
-// reps its levels pile on over the deck: The Classic's +1 rep a level against the cards' own reps, The Deck's +10% a
-// level averaged over the deck, and the Pyramid's doubled top cards (1 more card per peak of that size).
+// The time limit: the level's minutes (15/30/45) plus a share for each boost, added together: rep intensity adds
+// its extra (1.5x +50%, 2x +100%; 0.5x takes 50% off) and Fatigue adds +50%. In the Pyramid, Fatigue only doubles
+// the top cards, so it adds 1 card's worth per peak (+1/size) instead.
 function btcLimit(min, ws, rm, fz, pyr) {
-  ws = wsNorm(ws); let k = pctMul(ws.pct, rm);
-  if (fz && pyr) k *= 1 + 1 / (pyr.kind === 'monster' ? 10 : pyr.size);
-  else if (fz) {
-    const n = deckCount(ws), wild = ws.wild ? WILD_MIX[ws.mix] || WILD_MIX.each : [], fin = wild.filter(x => x === 'W1').length;
-    let lv = 0; for (let i = 0; i < n; i++) lv += Math.floor(i / 5);
-    k *= rm === 'classic' ? 1 + lv / ((n - wild.length) * 5.5 + fin * 10) : 1 + lv / n / 10;
-  }
+  ws = wsNorm(ws);
+  const k = pctMul(ws.pct, rm) + (fz ? (pyr ? 1 / (pyr.kind === 'monster' ? 10 : pyr.size) : 0.5) : 0);
   return Math.max(1, Math.ceil(min * k - 1e-9));
 }
 const btcLim = b => b.lim || b.min;   // workouts before the scaled limit ran for exactly their tier
@@ -1060,7 +1054,7 @@ const RULES_HTML = `
   <section class="panel rules howto"><h2>Fatigue</h2>
     <p>Every 5 cards you complete, you go up a level, with no cap. Each level adds 10% to your reps (The Classic: +1 rep) and +1 point to every card. Wildcards count toward a level and skips don't. Skip 2 or more in a row and you drop a level. In the Pyramid, Fatigue doubles the top card of each peak instead.</p></section>
   <section class="panel rules howto"><h2>Beat the Clock</h2>
-    <p>Pick a pace: Blitz (15 minutes), Rush (30) or Steady (45). Rep intensity and Fatigue stretch the clock to match the extra reps (0.5x shrinks it). The rest timer is off. When time runs out, the workout ends. Finish the deck first and every full minute left earns a bonus: +5 a minute (Blitz), +2 (Rush) or +1 (Steady). That's multiplied by your rep intensity, halved for a Half deck and quartered for a Quick deck. Pausing the clock gives up the bonus.</p></section>
+    <p>Pick a pace: Blitz (15 minutes), Rush (30) or Steady (45). Boosts add time: 1.5x reps +50%, 2x +100%, Fatigue +50% (0.5x takes 50% off). The rest timer is off. When time runs out, the workout ends. Finish the deck first and every full minute left earns a bonus: +5 a minute (Blitz), +2 (Rush) or +1 (Steady). That's multiplied by your rep intensity, halved for a Half deck and quartered for a Quick deck. Pausing the clock gives up the bonus.</p></section>
   <section class="panel rules howto"><h2>Card Backs</h2>
     <p>Every workout saves a card back that shows how it went. Fatigue: iron. Beat the Clock: copper. Both: titanium (Gauntlet). A clean deck (all 52, no skips) upgrades it: platinum, Damascus with Fatigue, brass with Beat the Clock, Blackout with both. The badge at the top shows your rep intensity: 1 to 3 chevrons for 0.5x to 1.5x, and at 2x the shield turns your card's color with a gold rim (on Blackout it goes solid gold). On Beat the Clock backs, the inner band fills more the faster the pace you chose, and at Blitz the plate lights up. Rumor has it there's one card nobody's seen yet…</p></section>`;
 // Workout timer preferences live on this device (with the rest of the local data; guests keep them until the app closes).
