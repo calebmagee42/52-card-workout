@@ -303,10 +303,49 @@ function suitBonus(seq) {
   return { pts, note: notes.join(' + ') };
 }
 
+// ---------- Reps tally (lifetime total in Workout History) ----------
+// A card's label as reps: per side / hand / arm / leg and steps each way count both sides; SEC cards are hold time.
+function labReps(lab) {
+  const m = lab && /^(\d+)/.exec(lab.main); if (!m) return { reps: 0, secs: 0 };
+  const n = +m[1], both = /\/ (SIDE|HAND|ARM|LEG)|EACH WAY/.test(lab.main);
+  return / SEC/.test(lab.main) ? { reps: 0, secs: both ? n * 2 : n } : { reps: both ? n * 2 : n, secs: 0 };
+}
+function tally(g, id, x, lvl) {
+  const r = labReps(cardLabel(id, g.baseline, x, repsMode(g), wsNorm(g.ws).pct, lvl));
+  g.reps = (g.reps || 0) + r.reps; g.secs = (g.secs || 0) + r.secs;
+}
+// Workouts from before the tally: rebuilt from their card-by-card log, with the baseline in use that day.
+// Older workouts whose log was trimmed can't be counted (reps stays undefined).
+function replayReps(h) {
+  const rm = repsModeOf(h), pct = wsNorm(h.ws).pct, bs = db.baselines.filter(b => b.date <= h.date);
+  const base = rm === 'classic' ? { lb: (h.ws && h.ws.lb) || 0 } : bs[bs.length - 1] || db.baselines[0];
+  if (!base) return null;
+  const out = { reps: 0, secs: 0 }, fz = h.fz && h.mode !== 'pyramid';
+  let n = 0, lvl = 0, last = null;
+  const add = (id, x) => { const r = labReps(cardLabel(id, base, x, rm, pct, lvl)); out.reps += r.reps; out.secs += r.secs; };
+  const tick = () => { if (fz && ++n % 5 === 0) lvl++; };
+  for (const e of h.log) {
+    if (e.bonus) { if (fz && e.note === 'Skip chain of 2' && lvl > 0) lvl--; continue; }
+    if (/^Skipped|^Repeat set skipped/.test(e.note || '')) continue;
+    if (e.id === 'W2') { if (/^Repeat set of/.test(e.note || '')) { if (last) add(last, 1); } else tick(); continue; }
+    if (!/^[A-Z]\d+$/.test(e.id)) continue;
+    const x = e.note === 'Doubled' ? 2 : /^×(\d+)/.test(e.note || '') ? +e.note.slice(1) : 1;
+    add(e.id, x); last = e.id; tick();
+  }
+  return out;
+}
+// Fills in reps/secs on any saved workout that can be counted; returns true when something changed.
+function backfillReps() {
+  let changed = false;
+  db.history.forEach(h => { if (h.reps == null && h.log) { const r = replayReps(h); if (r) { h.reps = r.reps; h.secs = r.secs; changed = true; } } });
+  return changed;
+}
+
 function completeCurrent(g) {
   if (g.pyr) return pyrComplete(g);
   const toasts = [];
   if (g.repeat) {
+    tally(g, g.repeat, 1, fzLevel(g));
     // Repeat set after a last-card Double Down: scores the card's points again.
     const c = cardInfo(g.repeat, g.mode), L = fzLevel(g), v = P(g, c.value + L);
     if (g.fz) g.fz.pts += v - P(g, c.value);
@@ -332,6 +371,7 @@ function completeCurrent(g) {
   }
   const x = dblX(g); g.doubleNext = false;
   const L = fzLevel(g), pts = P(g, (c.value + L) * x);
+  tally(g, id, x, L);
   if (g.fz) g.fz.pts += pts - P(g, c.value * x);
   g.points += pts; g.done.push(id); g.lastDone = id; fzTick(g);
   g.log.push({ id, pts, note: x === 2 ? 'Doubled' : x > 2 ? `×${x}` : '' });
@@ -393,7 +433,7 @@ function finishGame(g) {
   }
   const result = {
     date: new Date().toISOString(), mode: g.mode || 'deck', points: g.points,
-    cards: g.done.length,
+    cards: g.done.length, reps: g.reps || 0, secs: g.secs || 0,
     skips: g.skips, log: g.log,
   };
   // Only keep settings on the record when they differ from Normal (plus the deck size for the cards-of-N line).
@@ -462,6 +502,7 @@ function buildPyramid(p, fz, burp) {
 }
 function pyrComplete(g) {
   const id = g.deck.shift(), m = g.pm.shift(), c = cardInfo(id, repsMode(g)), pk = g.pyr.peaks[m.p], pts = P(g, c.value);
+  tally(g, id, 1, 0);
   g.points += pts; g.done.push(id); pk.done++; pk.pts += pts; pk.last = Math.max(pk.last, m.c);
   if (m.x && g.fz) g.fz.pts += pts;   // Fatigue's points = the second time on each top step
   g.log.push({ id, pts, note: m.x ? 'Top step again' : '', pk: m.p });
@@ -2410,8 +2451,13 @@ function weekLabel(ws) {
   return days === 0 ? 'This week' : days === 7 ? 'Last week' : `Week of ${fmtDate(ws.toISOString())}`;
 }
 function history() {
+  if (backfillReps()) save();
   const f = render.histMode || 'all';
   const list = db.history.filter(x => f === 'all' || (x.mode || 'deck') === f);
+  const counted = list.filter(x => x.reps != null), reps = counted.reduce((a, x) => a + x.reps, 0), secs = counted.reduce((a, x) => a + (x.secs || 0), 0);
+  const holds = secs >= 3600 ? `${Math.floor(secs / 3600)} h ${Math.round(secs % 3600 / 60)} min` : `${Math.round(secs / 60)} min`;
+  const life = list.length ? `<section class="panel lifereps"><small>${f === 'all' ? 'Lifetime' : HIST_MODES.find(m => m[0] === f)[1]}</small><b>${n0(reps)}<em>reps</em></b>
+    <p>${holds} of holds · ${counted.length} workout${counted.length === 1 ? '' : 's'}${counted.length < list.length ? ` (${list.length - counted.length} too old to count)` : ''}</p></section>` : '';
   const weeks = [];
   list.forEach(x => { const ws = weekStart(x.date).getTime(); let w = weeks[weeks.length - 1]; if (!w || w.ws !== ws) weeks.push(w = { ws, items: [] }); w.items.push(x); });
   const row = x => `<button class="lrow" data-go="hand" data-date="${esc(x.date)}"><img src="${backOf(x.mode || 'deck', x)}" alt="">
@@ -2422,6 +2468,7 @@ function history() {
   $app.innerHTML = `
     <header class="top">${backTo('mydeck', 'MyDeck')}<h1>Workout History</h1></header>
     ${db.history.length ? `<div class="hchips">${HIST_MODES.map(([k, l]) => `<button data-hmode="${k}"${k === f ? ' class="on"' : ''}>${l}</button>`).join('')}</div>` : ''}
+    ${life}
     ${weeks.map(w => `<div class="hweek">${weekLabel(new Date(w.ws))}<em>${w.items.length} workout${w.items.length > 1 ? 's' : ''} · ${n0(w.items.reduce((s, x) => s + x.points, 0))} pts</em></div>${w.items.map(row).join('')}`).join('')
       || `<section class="panel"><p class="muted">${db.history.length ? 'No workouts in this mode yet.' : 'No workouts yet.'}</p></section>`}
     <div class="hweek">Baseline Tests<em>${db.baselines.length} test${db.baselines.length === 1 ? '' : 's'}</em></div>
