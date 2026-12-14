@@ -319,8 +319,9 @@ function addReps(o, id, rm, r) {
   o.reps += r.reps; o.secs += r.secs;
   const n = r.reps + r.secs; if (n) { const k = exKey(id, rm); o.ex[k] = (o.ex[k] || 0) + n; }
 }
-function tally(g, id, x, lvl) {
+function tally(g, id, x, lvl, f = 1) {
   const rm = repsMode(g), r = labReps(cardLabel(id, g.baseline, x, rm, wsNorm(g.ws).pct, lvl));
+  r.reps = Math.round(r.reps * f); r.secs = Math.round(r.secs * f);
   if (!g.tally) g.tally = { reps: 0, secs: 0, ex: {} };
   addReps(g.tally, id, rm, r);
 }
@@ -332,15 +333,16 @@ function replayReps(h) {
   if (!base) return null;
   const out = { reps: 0, secs: 0, ex: {} }, fz = h.fz && h.mode !== 'pyramid';
   let n = 0, lvl = 0, last = null;
-  const add = (id, x) => addReps(out, id, rm, labReps(cardLabel(id, base, x, rm, pct, lvl)));
+  const add = (id, x, f) => { const r = labReps(cardLabel(id, base, x, rm, pct, lvl)); r.reps = Math.round(r.reps * f); r.secs = Math.round(r.secs * f); addReps(out, id, rm, r); };
   const tick = () => { if (fz && ++n % 5 === 0) lvl++; };
   for (const e of h.log) {
     if (e.bonus) { if (fz && e.note === 'Skip chain of 2' && lvl > 0) lvl--; continue; }
     if (/^Skipped|^Repeat set skipped/.test(e.note || '')) continue;
-    if (e.id === 'W2') { if (/^Repeat set of/.test(e.note || '')) { if (last) add(last, 1); } else tick(); continue; }
+    const cm = /Fell short: (\d+) of (\d+)/.exec(e.note || ''), f = cm ? cm[1] / cm[2] : 1;
+    if (e.id === 'W2') { if (/^Repeat set of/.test(e.note || '')) { if (last) add(last, 1, f); } else tick(); continue; }
     if (!/^[A-Z]\d+$/.test(e.id)) continue;
-    const x = e.note === 'Doubled' ? 2 : /^×(\d+)/.test(e.note || '') ? +e.note.slice(1) : 1;
-    add(e.id, x); last = e.id; tick();
+    const xm = /^×(\d+)/.exec(e.note || ''), x = /^Doubled/.test(e.note || '') ? 2 : xm ? +xm[1] : 1;
+    add(e.id, x, f); last = e.id; tick();
   }
   return out;
 }
@@ -351,15 +353,21 @@ function backfillReps() {
   return changed;
 }
 
+// Fell Short: the player did fewer reps than the card asked (g.cut = {done, of}, set just before completing it).
+// Points scale by done / of (rounded), the suit streak and run start over, and the deck can't be clean.
+const cutOf = g => { const c = g.cut; g.cut = null; if (c) g.short = (g.short || 0) + 1; return c; };
+const cutNote = c => c ? `Fell short: ${c.done} of ${c.of}` : '';
+const cutF = c => c ? c.done / c.of : 1;
 function completeCurrent(g) {
   if (g.pyr) return pyrComplete(g);
-  const toasts = [];
+  const toasts = [], cut = cutOf(g), f = cutF(cut);
   if (g.repeat) {
-    tally(g, g.repeat, 1, fzLevel(g));
+    tally(g, g.repeat, 1, fzLevel(g), f);
     // Repeat set after a last-card Double Down: scores the card's points again.
-    const c = cardInfo(g.repeat, g.mode), L = fzLevel(g), v = P(g, c.value + L);
-    if (g.fz) g.fz.pts += v - P(g, c.value);
-    g.points += v; g.log.push({ id: 'W2', pts: v, note: `Repeat set of ${c.name}` });
+    const c = cardInfo(g.repeat, g.mode), L = fzLevel(g), v = Math.round(P(g, c.value + L) * f);
+    if (g.fz) g.fz.pts += v - Math.round(P(g, c.value) * f);
+    g.points += v; g.log.push({ id: 'W2', pts: v, note: [`Repeat set of ${c.name}`, cutNote(cut)].filter(Boolean).join(' · ') });
+    if (cut) g.seq = [];
     toasts.push(`+${v} repeat set`);
     g.deck.shift(); g.repeat = null;
     checkClean(g, toasts);
@@ -380,13 +388,14 @@ function completeCurrent(g) {
     return toasts;
   }
   const x = dblX(g); g.doubleNext = false;
-  const L = fzLevel(g), pts = P(g, (c.value + L) * x);
-  tally(g, id, x, L);
-  if (g.fz) g.fz.pts += pts - P(g, c.value * x);
+  const L = fzLevel(g), pts = Math.round(P(g, (c.value + L) * x) * f);
+  tally(g, id, x, L, f);
+  if (g.fz) g.fz.pts += pts - Math.round(P(g, c.value * x) * f);
   g.points += pts; g.done.push(id); g.lastDone = id; fzTick(g);
-  g.log.push({ id, pts, note: x === 2 ? 'Doubled' : x > 2 ? `×${x}` : '' });
-  if (x > 1) toasts.push(`${x === 2 ? 'Doubled' : `×${x}`}! +${pts}`);
-  if (!c.wild) {
+  g.log.push({ id, pts, note: [x === 2 ? 'Doubled' : x > 2 ? `×${x}` : '', cutNote(cut)].filter(Boolean).join(' · ') });
+  if (cut) { g.seq = []; toasts.push(`Fell short: +${pts}. Streak starts over`); }
+  else if (x > 1) toasts.push(`${x === 2 ? 'Doubled' : `×${x}`}! +${pts}`);
+  if (!c.wild && !cut) {
     g.seq.push(c);
     const b = suitBonus(g.seq);
     if (b.pts) { const v = P(g, b.pts); g.points += v; g.log.push({ id, pts: v, note: b.note, bonus: true }); toasts.push(`${b.note}! +${v}`); }
@@ -399,7 +408,7 @@ function completeCurrent(g) {
 const dblX = g => (g.doubleNext === true ? 2 : g.doubleNext || 1);
 
 function checkClean(g, toasts) {
-  if (!g.cleanGiven && g.skips === 0 && (g.total || 52) === 52 && g.done.length === 52 && !g.repeat) {
+  if (!g.cleanGiven && g.skips === 0 && !g.short && (g.total || 52) === 52 && g.done.length === 52 && !g.repeat) {
     const v = P(g, 50); g.cleanGiven = true; g.points += v;
     g.log.push({ id: 'CLEAN', pts: v, note: 'Clean deck', bonus: true }); toasts.push(`Clean deck! +${v}`);
   }
@@ -487,7 +496,7 @@ function pyrNorm(p) {
 const repsMode = g => g && g.mode === 'pyramid' ? (g.pyr && g.pyr.deck) || 'deck' : (g && g.mode) || 'deck';
 const pyrSteps = (n, fz) => { const a = []; for (let i = 1; i <= n; i++) a.push(i); if (fz) a.push(n); for (let i = n - 1; i >= 1; i--) a.push(i); return a; };
 const pyrCount = (p, fz, burp) => (p.kind === 'monster' ? 5 * (19 + (fz ? 1 : 0)) : p.peaks * (2 * p.size - 1 + (fz ? 1 : 0))) + (burp ? 1 : 0);
-const pyrClean = pk => pk.skips === 0 && pk.done === pk.n;
+const pyrClean = pk => pk.skips === 0 && pk.done === pk.n && !pk.short;
 // The whole climb in order. Each peak keeps its columns for the bars (a number per step, 'F' for the burpees) and,
 // for Mixed, each column's suit (cs).
 function buildPyramid(p, fz, burp) {
@@ -511,11 +520,12 @@ function buildPyramid(p, fz, burp) {
   return { deck, pm, peaks };
 }
 function pyrComplete(g) {
-  const id = g.deck.shift(), m = g.pm.shift(), c = cardInfo(id, repsMode(g)), pk = g.pyr.peaks[m.p], pts = P(g, c.value);
-  tally(g, id, 1, 0);
+  const cut = cutOf(g), f = cutF(cut);
+  const id = g.deck.shift(), m = g.pm.shift(), c = cardInfo(id, repsMode(g)), pk = g.pyr.peaks[m.p], pts = Math.round(P(g, c.value) * f);
+  tally(g, id, 1, 0, f); if (cut) pk.short = true;
   g.points += pts; g.done.push(id); pk.done++; pk.pts += pts; pk.last = Math.max(pk.last, m.c);
   if (m.x && g.fz) g.fz.pts += pts;   // Fatigue's points = the second time on each top step
-  g.log.push({ id, pts, note: m.x ? 'Top step again' : '', pk: m.p });
+  g.log.push({ id, pts, note: [m.x ? 'Top step again' : '', cutNote(cut)].filter(Boolean).join(' · '), pk: m.p });
   pyrNext(g, m.p);
   return [];
 }
@@ -1117,7 +1127,8 @@ const RULES_HTML = `
   <section class="panel rules howto"><h2>Skips</h2>
     <ul><li>Skip a card: 0 points, and it goes to the bottom of the deck.</li>
     <li>Skip 2 or more in a row: you lose half the total of those cards' numbers, rounded up.</li>
-    <li>A skip breaks any streak or run.</li></ul></section>
+    <li>A skip breaks any streak or run.</li>
+    <li>Fell Short: enter the reps you did. Points scale to match, your streak and run start over, and the deck can't be clean.</li></ul></section>
   <section class="panel rules howto"><h2>Wildcards</h2>
     <ul><li><b>Full-Body Finisher</b> (15 points): step-back burpees, 30% of the average of your five baselines.</li>
     <li><b>Double Down</b>: the next card's reps and points are doubled. You can split it into 2 sets. If it's the last card, repeat the card you just did. Skipping the doubled card loses the double. Two Double Downs in a row stack: the next card is ×4.</li>
@@ -1936,6 +1947,8 @@ function play() {
   // A Double Down as the very last card turns into a repeat set, so it shows no stacking.
   const L = fzLevel(g), dbl = isRepeat || (id === 'W2' && g.deck.length === 1) ? 1 : dblX(g);
   const lab = cardLabel(id, g.baseline, dbl, RM, ws.pct, L);
+  // Fell Short works on any card with a count of 2 or more (not the Double Down instruction itself).
+  const cutOf0 = (/^(\d+)/.exec(lab.main) || [0, 0])[1] * 1, canCut = (id !== 'W2' || isRepeat) && cutOf0 >= 2;
   // The card's line under the reps spells out anything changing them: Fatigue's level and the rep intensity
   // (applied in that order, then Double Down), plus what the card is worth.
   const inten = ws.pct !== 100 ? ` × ${pctTxt(ws.pct, RM)}` : '';
@@ -1964,7 +1977,8 @@ function play() {
     ${secs ? Timer.markup(secs, c) : ''}
     <div class="actions">
       <button class="btn primary big" id="done">${id === 'W2' && !isRepeat ? 'Got It, Flip Next Card' : 'Done, Next Card'}</button>
-      <div class="two">
+      <div class="two${canCut ? ' three' : ''}">
+        ${canCut ? '<button class="btn ghost" id="short">Fell Short</button>' : ''}
         <button class="btn ghost" id="skip"${skipsLeft ? '' : ' disabled'}>${!skipsLeft ? (ws.skips === 0 ? 'No skips' : 'No skips left') : skipsLeft < Infinity ? `Skip (${skipsLeft} left)` : 'Skip'}</button>
         <button class="btn ghost" id="end">End Workout</button>
       </div>
@@ -1985,6 +1999,22 @@ function play() {
   else if (fresh && motionOn()) dealIn(cardEl, g.mode);
   // Auto-start timed cards (Adjust settings): the countdown starts as soon as the card is up.
   if (fresh && secs && ws.auto) Timer.start(secs, c);
+  const short = document.getElementById('short');
+  if (short) short.onclick = () => {
+    if (dealing) return;
+    const of = cutOf0, unit = / SEC/.test(lab.main) ? 'sec' : 'reps'; let n = of - 1;
+    const full = g.pyr ? P(g, c.value) : P(g, (c.value + L) * dbl), worth = () => Math.round(full * n / of);
+    const draw = () => { document.getElementById('modal').innerHTML = `<div class="modal" id="cut-bg"><div class="sheet"><h2>Fell Short?</h2>
+      <p>How many did you finish? Points scale with your ${unit}, and your streak and run start over.</p>
+      <div class="wstep cutstep"><button id="cut-m" aria-label="Fewer"${n <= 1 ? ' disabled' : ''}>−</button><b>${n} <small>of ${of} ${unit}</small></b><button id="cut-p" aria-label="More"${n >= of - 1 ? ' disabled' : ''}>+</button></div>
+      <p class="cutworth"><b>Worth ${worth()} pts</b> <span class="muted">(full card ${full})</span></p>
+      <button class="btn primary" id="cut-ok">Save, Next Card</button><button class="btn ghost" id="cut-no">Cancel</button></div></div>`;
+      document.getElementById('cut-m').onclick = () => { if (n > 1) { n--; draw(); } };
+      document.getElementById('cut-p').onclick = () => { if (n < of - 1) { n++; draw(); } };
+      document.getElementById('cut-no').onclick = () => { document.getElementById('modal').innerHTML = ''; };
+      document.getElementById('cut-ok').onclick = () => { document.getElementById('modal').innerHTML = ''; g.cut = { done: n, of }; document.getElementById('done').click(); }; };
+    draw();
+  };
   document.getElementById('done').onclick = () => {
     if (dealing) return;
     const wasW2 = id === 'W2' && !isRepeat;
