@@ -877,3 +877,10 @@ html, body { overflow-x: hidden; }
 .lsym { font-style: normal; font-size: 16px; width: 18px; text-align: center; }
 .lex { display: flex; justify-content: space-between; padding: 6px 2px 6px 28px; font-size: 15px; color: var(--ink); }
 .lex b { font-weight: 700; }
+/* Fell Short: a third button in the row, and its sheet */
+.two.three > .btn { flex: 1; padding-left: 6px; padding-right: 6px; }
+.cutstep { justify-content: center; margin: 14px 0 6px; }
+.cutstep b { font-size: 28px; min-width: 130px; text-align: center; }
+.cutstep b small { font-size: 15px; color: var(--muted); font-weight: 600; }
+.cutworth { text-align: center; margin: 0 0 14px; }
+.wstep button:disabled { opacity: .35; cursor: default; }
