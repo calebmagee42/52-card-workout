@@ -2453,7 +2453,8 @@ function centerFan() {
   f.style.transform = `translateY(${(a.getBoundingClientRect().bottom + b.getBoundingClientRect().top) / 2 - (top + bot) / 2}px)`;
 }
 
-// Lifetime totals for the workouts in view: reps (holds apart), then every move grouped by suit.
+// Lifetime totals for the workouts in view: reps (holds apart), then every move grouped by suit in folding rows
+// (one suit open at a time, the first one to start).
 const holdTxt = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : `${s} sec`;
 const isHold = k => k[0] !== 'W' && k !== 'C0' && /sec/i.test(SUITS[k[0]].cards[+k.slice(1) - 1][2]);
 function lifePanel(list, f) {
@@ -2466,13 +2467,10 @@ function lifePanel(list, f) {
   const nm = su => su === 'W' ? 'Finisher' : SUITS[su].name;
   const rows = g => g.keys.map(k => `<div class="lex"><span>${exName(k)}</span><b>${isHold(k) ? holdTxt(ex[k]) : n0(ex[k])}</b></div>`).join('');
   const open = render.lifeOpen || (groups[0] && groups[0].su);
-  const style = render.lifeStyle || 'B';
-  const body = style === 'A' ? groups.map(g => `<div class="lgrp">${sym(g.su)}<b>${nm(g.su)}</b><em>${tot(g)}</em></div>${rows(g)}`).join('')
-    : style === 'B' ? groups.map(g => `<button class="lgrp acc2${g.su === open ? ' open' : ''}" data-life="${g.su}">${sym(g.su)}<b>${nm(g.su)}</b><em>${tot(g)}</em><u>›</u></button>${g.su === open ? rows(g) : ''}`).join('')
-    : `<div class="ltiles">${groups.map(g => `<button class="ltile${g.su === open ? ' on' : ''}" data-life="${g.su}" style="--c:${g.su === 'W' ? 'var(--gold)' : SUITS[g.su].color}">${sym(g.su)}<b>${nm(g.su)}</b><em>${tot(g)}</em></button>`).join('')}</div>${(groups.find(g => g.su === open) ? rows(groups.find(g => g.su === open)) : '')}`;
+  const body = groups.map(g => `<button class="lgrp acc2${g.su === open ? ' open' : ''}" data-life="${g.su}">${sym(g.su)}<b>${nm(g.su)}</b><em>${tot(g)}</em><u>›</u></button>${g.su === open ? rows(g) : ''}`).join('');
   return `<section class="panel lifereps"><small>${f === 'all' ? 'Lifetime' : HIST_MODES.find(m => m[0] === f)[1]}</small><b>${n0(reps)}<em>reps</em></b>
     <p>${holdTxt(secs)} of holds · ${counted.length} workout${counted.length === 1 ? '' : 's'}${counted.length < list.length ? ` (${list.length - counted.length} too old to count)` : ''}</p>
-    <div class="lbreak l${style}">${body}</div></section>`;
+    <div class="lbreak">${body}</div></section>`;
 }
 // Workout History: filter chips by mode, workouts grouped by week (tap one for its hand page), then every baseline test.
 const HIST_MODES = [['all', 'All'], ['deck', 'The Deck'], ['classic', 'The Classic'], ['pyramid', 'The Pyramid']];
