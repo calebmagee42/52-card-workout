@@ -861,3 +861,19 @@ html, body { overflow-x: hidden; }
 .wmix .wpr img:first-child { left: 4px; transform: rotate(-9deg); }
 .wmix .wpr img:last-child { right: 4px; transform: rotate(9deg); }
 .wmix small { display: block; color: var(--muted); font-weight: 400; font-size: 11.5px; margin-top: 2px; }
+/* Workout History: lifetime reps */
+.lifereps { margin-top: 12px; text-align: center; }
+.lifereps > small { display: block; font: 700 12px system-ui, sans-serif; letter-spacing: 3px; text-transform: uppercase; color: var(--muted); }
+.lifereps > b { display: block; font: 700 44px Georgia, serif; line-height: 1.1; margin-top: 4px; }
+.lifereps > b em { font: 600 16px system-ui, sans-serif; font-style: normal; color: var(--muted); margin-left: 6px; }
+.lifereps > p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.lbreak { margin-top: 14px; text-align: left; border-top: 1px solid rgba(0,0,0,.08); }
+.lgrp { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 12px 2px 6px; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
+.lgrp b { font: 700 18px Georgia, serif; }
+.lgrp em { margin-left: auto; font-style: normal; color: var(--muted); font-size: 14px; }
+.lgrp u { text-decoration: none; color: var(--gold-dark, #9a7a2c); transition: transform .2s; }
+.lgrp.acc2 { border-bottom: 1px solid rgba(0,0,0,.08); cursor: pointer; padding: 12px 2px; }
+.lgrp.acc2.open u { transform: rotate(90deg); }
+.lsym { font-style: normal; font-size: 16px; width: 18px; text-align: center; }
+.lex { display: flex; justify-content: space-between; padding: 6px 2px 6px 28px; font-size: 15px; color: var(--ink); }
+.lex b { font-weight: 700; }
