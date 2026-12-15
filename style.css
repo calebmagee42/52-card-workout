@@ -884,3 +884,7 @@ html, body { overflow-x: hidden; }
 .cutstep b small { font-size: 15px; color: var(--muted); font-weight: 600; }
 .cutworth { text-align: center; margin: 0 0 14px; }
 .wstep button:disabled { opacity: .35; cursor: default; }
+
+/* End of workout -> Results ("Gather the Deck"): the pile of card backs, and a clear layer that lets a tap skip ahead. */
+.trpile { position: fixed; margin: 0; pointer-events: none; border-radius: 6%; box-shadow: 0 8px 20px rgba(0,0,0,.45); }
+.trshield { position: fixed; inset: 0; z-index: 70; }

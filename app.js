@@ -613,7 +613,7 @@ function peakView(g) {
       <h2>End Workout?</h2><p>Your last card already counted.</p>
       <button class="btn primary" id="yes">End Workout</button>
       <button class="btn ghost" id="keep">Keep Going</button></div></div>`;
-    document.getElementById('yes').onclick = () => { Rest.stop(); finishGame(g); go('results'); };
+    document.getElementById('yes').onclick = () => { Rest.stop(); toResults(g); };
     document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };
   };
 }
@@ -1936,7 +1936,7 @@ function play() {
   const g = db.game;
   if (!g) return go('menu');
   if (!g.flipped) { g.flipped = true; save(); }
-  if (g.deck.length === 0) { if (play.flipFrom) { play.flipFrom.remove(); play.flipFrom = null; } finishGame(g); return go('results'); }
+  if (g.deck.length === 0) { if (play.flipFrom) { play.flipFrom.remove(); play.flipFrom = null; } return toResults(g, true); }
   if (g.pyr && g.pyr.gate != null) return peakView(g);
   if (g.restUntil && g.restUntil > Date.now()) return restView(g);
   g.restUntil = 0;
@@ -2032,8 +2032,8 @@ function play() {
       <button class="btn primary" id="yes">Yes, Count It</button>
       <button class="btn" id="no">No, Don't Count It</button>
       <button class="btn ghost" id="keep">Keep Playing</button></div></div>`;
-    document.getElementById('yes').onclick = () => { completeCurrent(g); finishGame(g); go('results'); };
-    document.getElementById('no').onclick = () => { finishGame(g); go('results'); };
+    document.getElementById('yes').onclick = () => { completeCurrent(g); toResults(g); };
+    document.getElementById('no').onclick = () => toResults(g);
     document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };
   };
 }
@@ -2094,7 +2094,7 @@ function timeUp(g) {
   document.body.insertAdjacentHTML('beforeend', `<div class="btc-ov tu-dim"></div><div class="btc-ov tu-stamp${first && motionOn() ? ' pop' : ''}">TIME!</div>
     <div class="btc-ov tu-bar"><p>${c ? 'Did you finish this card?' : 'Time ran out between peaks.'}</p>${c ? `<div class="muted small">${esc(c.name)}${lab && id !== 'W2' ? ` · ${esc(lab.main.toLowerCase())}` : ''}</div>` : ''}
     ${c ? `<button class="btn primary" id="tu-yes">Yes, Count It</button><button class="btn" id="tu-no">No, Don't Count It</button>` : '<button class="btn primary" id="tu-no">See Results</button>'}</div>`);
-  const end = yes => { if (yes && c && g.deck.length) completeCurrent(g); finishGame(g); go('results'); };
+  const end = yes => { if (yes && c && g.deck.length) completeCurrent(g); toResults(g); };
   if (c) document.getElementById('tu-yes').onclick = () => end(true);
   document.getElementById('tu-no').onclick = () => end(false);
 }
@@ -2113,6 +2113,82 @@ function discard(skip) {
   cardAnim(c, skip ? [{ transform: 'none', opacity: 1 }, { transform: `translateY(${innerHeight - r.top}px) scale(.9)`, opacity: 0 }]
     : [{ transform: 'none' }, { transform: `translate(${-innerWidth * .9}px,30px) rotate(-14deg)` }],
     { duration: skip ? 360 : 340, easing: 'cubic-bezier(.5,0,.8,.4)' }).then(() => c.remove(), () => c.remove());
+}
+// End of a workout ("Gather the Deck"): the last card goes to the pile, the played cards sweep in from the left,
+// square up into a stack and rise to become the card back at the top of Results, which then deals in.
+// slid = the finished card has already slid off (Done on the last card). Tap anywhere to skip to the end.
+function toResults(g, slid) {
+  const m = document.getElementById('modal');
+  if (!motionOn()) { finishGame(g); return go('results'); }
+  // Copy what's on screen now (workout screen, plus a time-up stamp) so it can fade while Results renders underneath.
+  const ar = $app.getBoundingClientRect(), old = $app.cloneNode(true);
+  old.removeAttribute('id'); old.classList.add('tr-old');
+  Object.assign(old.style, { position: 'fixed', left: ar.left + 'px', top: ar.top + 'px', width: ar.width + 'px', margin: 0, zIndex: 30, pointerEvents: 'none' });
+  const om = old.querySelector('#modal'); if (om) om.removeAttribute('id');
+  const card = $app.querySelector('.card'), cr = card && card.getBoundingClientRect();
+  const oc = old.querySelector('.card'); if (oc) oc.style.visibility = 'hidden';
+  [...old.querySelectorAll('[id]')].forEach(x => x.removeAttribute('id'));
+  const ovs = [...document.querySelectorAll('.btc-ov')].map(o => { const c = o.cloneNode(true); c.classList.remove('pop'); c.style.animation = 'none';
+    c.style.zIndex = c.classList.contains('tu-bar') ? 62 : c.classList.contains('tu-stamp') ? 61 : 60; c.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); return c; });
+  let fly = null;
+  if (card && !slid) fly = fixedCopy(card, 'flycard');
+  if (m) m.innerHTML = '';
+  finishGame(g);
+  let done; results.wait = new Promise(r => { done = r; });
+  go('results');
+  const R = { back: $app.querySelector('.rhead .rback'), h1: $app.querySelector('.rhead h1'), rk: $app.querySelector('.rhead .rk'),
+    orn: $app.querySelector('.rhead .rorn, .rhead .fzwrap'), panels: [...$app.querySelectorAll('section.panel'), $app.querySelector('.rfoot')].filter(Boolean),
+    big: [...$app.querySelectorAll('.bigscore b')] };
+  if (!R.back) { old.remove(); results.wait = null; done(); return; }
+  document.body.appendChild(old); ovs.forEach(c => document.body.appendChild(c));
+  const A = [], extra = [old, ...ovs];
+  const an = (el, k, o) => { const a = el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)); A.push(a); return a; };
+  const easeIn = 'cubic-bezier(.5,0,.8,.4)';
+  // 1. The workout screen fades and drops a little; a time-up stamp fades and its bar slides away.
+  an(old, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(26px)' }], { duration: 320, easing: easeIn });
+  ovs.forEach(o => o.classList.contains('tu-bar') ? an(o, [{ transform: 'translateY(0)' }, { transform: 'translateY(110%)' }], { duration: 300, easing: easeIn })
+    : an(o, [{ opacity: 1 }, { opacity: 0 }], { duration: 280, delay: 60 }));
+  if (fly) { extra.push(fly); an(fly, [{ transform: 'none' }, { transform: `translate(${-innerWidth * 1.3}px,30px) rotate(-14deg)` }], { duration: 340, easing: easeIn }); }
+  // 2. The pile (one card back per card played, up to 8) sweeps in from the left and lands in a loose spread...
+  const n = Math.max(1, Math.min(8, g.done.length)), cw = Math.min(170, ar.width * .44), ch = cw * 840 / 600;
+  const cx = ar.left + ar.width / 2 - cw / 2, cy = Math.min(300, innerHeight * .36) - ch / 2;
+  const br = R.back.getBoundingClientRect(), sr = { left: cx, top: cy, width: cw, height: ch };
+  const onto = `translate(${br.left + br.width / 2 - (cx + cw / 2)}px,${br.top + br.height / 2 - (cy + ch / 2)}px) rotate(-5deg) scale(${br.width / cw})`;
+  const T0 = 300, SQ = T0 + 55 * n + 340, UP = SQ + 480, LAND = UP + 560;
+  for (let i = 0; i < n; i++) {
+    const im = document.createElement('img'); im.src = R.back.src; im.alt = ''; im.className = 'trpile'; extra.push(im);
+    Object.assign(im.style, { left: cx + 'px', top: cy + 'px', width: cw + 'px', height: ch + 'px', zIndex: 45 + i });
+    document.body.appendChild(im);
+    const k = i - n / 2, spread = `translate(${k * 26 + (i % 2 ? 10 : -10)}px,${(i % 3) * 8}px) rotate(${k * 7 + (i % 3 - 1) * 4}deg)`;
+    const top = i === n - 1, squared = `translate(0px,${-i * 1.5}px) rotate(${top ? 0 : i % 2 ? 1.5 : -1.5}deg)`;
+    an(im, [{ transform: `translate(${-innerWidth - 60}px,${40 + i * 6}px) rotate(-30deg)` }, { transform: spread }], { duration: 420, delay: T0 + i * 55, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    // 3. ...gets tapped square into a stack...
+    an(im, [{ transform: spread }, { transform: squared }], { duration: 360, delay: SQ, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
+    // 4. ...and the stack rises into the header spot; the cards under the top one fade on the way.
+    an(im, [{ transform: squared }, { transform: onto }], { duration: 560, delay: UP, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'forwards' });
+    an(im, [{ opacity: 1 }, { opacity: 0 }], { duration: top ? 1 : 300, delay: top ? LAND : UP + 140, fill: 'forwards' });
+  }
+  an(R.back, [{ opacity: 0 }, { opacity: 1 }], { duration: 1, delay: LAND });
+  an(R.back, [{ transform: 'rotate(-5deg) scale(1)' }, { transform: 'rotate(-5deg) scale(1.12)', offset: .35 }, { transform: 'rotate(-5deg) scale(1)' }], { duration: 300, delay: LAND, easing: 'ease-out' });
+  // 5. Results deal in: title, mode line, ornament or nameplate, then each panel rises; points and cards count up.
+  const t0 = LAND - 70;
+  an(R.h1, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: t0 });
+  if (R.rk) an(R.rk, [{ opacity: 0, letterSpacing: '10px' }, { opacity: 1, letterSpacing: '4px' }], { duration: 420, delay: t0 + 120 });
+  if (R.orn) an(R.orn, [{ opacity: 0, transform: 'scaleX(.2)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: t0 + 200 });
+  R.panels.forEach((p, i) => an(p, [{ opacity: 0, transform: 'translateY(70px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: t0 + 260 + i * 120, easing: 'cubic-bezier(.2,.9,.3,1.15)' }));
+  const cnt = R.big.map(b => { const x = /^(\d+)(.*)$/.exec(b.textContent); return x && { b, n: +x[1], rest: x[2], full: b.textContent }; }).filter(Boolean);
+  const C0 = performance.now() + t0 + 380, CD = 800;
+  let raf = 0; const count = now => { const k = Math.max(0, Math.min(1, (now - C0) / CD)), e = 1 - Math.pow(1 - k, 3);
+    cnt.forEach(c => { c.b.textContent = Math.round(c.n * e) + c.rest; }); if (k < 1) raf = requestAnimationFrame(count); };
+  raf = requestAnimationFrame(count);
+  const END = t0 + 260 + R.panels.length * 120 + 420;
+  // Tap anywhere to skip ahead. Either way, clean up and let any pop-up (You beat the clock!, save settings) show.
+  const shield = document.createElement('div'); shield.className = 'trshield'; document.body.appendChild(shield); extra.push(shield);
+  let over = false;
+  const finish = () => { if (over) return; over = true; clearTimeout(tm); cancelAnimationFrame(raf); cnt.forEach(c => { c.b.textContent = c.full; });
+    A.forEach(a => { try { a.cancel(); } catch (e) {} }); extra.forEach(x => x.remove()); results.wait = null; done(); };
+  shield.onclick = finish;
+  const tm = setTimeout(finish, END);
 }
 // Deal a card face down from the top right into the card's spot, then (unless it stays face down) flip it up.
 async function dealIn(card, mode, stayDown) {
@@ -2212,7 +2288,7 @@ function restView(g) {
       <h2>End Workout?</h2><p>Your last card already counted.</p>
       <button class="btn primary" id="yes">End Workout</button>
       <button class="btn ghost" id="keep">Keep Going</button></div></div>`;
-    document.getElementById('yes').onclick = () => { Rest.stop(); finishGame(g); go('results'); };
+    document.getElementById('yes').onclick = () => { Rest.stop(); toResults(g); };
     document.getElementById('keep').onclick = () => { document.getElementById('modal').innerHTML = ''; };
   };
 }
@@ -2342,8 +2418,11 @@ function results() {
     <div class="rfoot"><button class="btn primary big" data-go="menu">Main Menu</button></div>
     <div id="modal"></div>`;
   render.view = null;
-  if (r.btc && r.btc.cleared && !r.btc.paused && !r.btc.seen) { r.btc.seen = true; save(); btcClearedPop(r); }
-  else if (r.ask && signedIn) askSaveSheet(r);
+  // Pop-ups wait until the Gather the Deck transition has landed (results.wait is its promise).
+  const pops = () => { if (db.lastResult !== r || !$app.querySelector('.rhead')) return;
+    if (r.btc && r.btc.cleared && !r.btc.paused && !r.btc.seen) { r.btc.seen = true; save(); btcClearedPop(r); }
+    else if (r.ask && signedIn) askSaveSheet(r); };
+  if (results.wait) results.wait.then(pops); else pops();
 }
 // Results: the Beat the Clock panel (time used against time left, and the time bonus).
 function btcPanel(r) {
