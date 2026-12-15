@@ -44,7 +44,7 @@ const BASELINE_FIELDS = [
   { key: 'push', label: 'Standard push-ups', suit: 'U', hint: 'Hips level, lower to about a fist off the floor.' },
   { key: 'sit', label: 'Sit-ups', suit: 'C', hint: 'Traditional sit-ups. 1 sit-up = 1 second on timed holds.' },
   { key: 'bridge', label: 'Glute bridges', suit: 'L', hint: 'One max set with good form.' },
-  { key: 'curl', label: 'Dumbbell curls', suit: 'A', hint: 'At the weight you prefer. Enter the weight below too.' },
+  { key: 'curl', label: 'Dumbbell curls', suit: 'A', hint: 'At the weight you prefer. Every dumbbell card uses this weight until your next test.' },
   { key: 'lb', label: 'Curl weight (lb)', suit: 'A', hint: 'Every dumbbell card uses this weight until next week.' },
   { key: 'squat', label: 'Bodyweight squats', suit: 'G', hint: '1 squat = 1 second on the wall sit.' },
 ];

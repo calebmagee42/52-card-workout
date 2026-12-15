@@ -751,6 +751,7 @@ function go(view) {
   if (typeof Rest !== 'undefined') Rest.stop();
   if (view !== 'settings') { render.setPage = null; render.delAcct = null; }
   if (view !== 'trophies') render.trophy = null;
+  if (view === 'baseline' && render.view !== 'baseline') render.bt = null;   // a fresh test each time it's opened
   render.view = view; render.confirmClear = false; render();
 }
 // Keep the screen on during a workout (Settings > Workout). Phones drop the lock when the app is hidden, so take it again on return.
@@ -1615,7 +1616,7 @@ function classic() {
   startSetup('classic');
 }
 function home() {
-  if (!currentBaseline()) { render.baseFrom = 'flip'; render.view = 'baseline'; return baseline(); }
+  if (!currentBaseline()) { render.baseFrom = 'flip'; render.view = 'baseline'; render.bt = null; return baseline(); }
   startSetup('deck');
 }
 function pyramid() {
@@ -1623,27 +1624,114 @@ function pyramid() {
   startSetup('pyramid');
 }
 
-// Where the baseline test's Back goes: back where it was opened from (Shuffled, MyDeck, the menu or the mode list).
-const baseBack = () => { const f = render.baseFrom; return f === 'pyramid' ? 'setup' : f === 'setup' ? (currentBaseline() ? 'home' : 'flip') : ['mydeck', 'menu'].includes(f) ? f : 'flip'; };
+// Where the baseline test's Back and Save go: back where it was opened from. Only the test The Deck asks for
+// before a first game ('flip') carries on into The Deck; Back from there returns to the mode list.
+const BASE_BACK = { menu: 'menu', mydeck: 'mydeck', setup: 'setup', pyramid: 'setup', flip: 'flip' };
+const BASE_SAVE = { menu: 'menu', mydeck: 'mydeck', setup: 'setup', pyramid: 'setup', flip: 'home' };
+const baseBack = () => BASE_BACK[render.baseFrom] || 'menu';
+// One card per suit to show how a new number changes the deck: [card index, unit].
+const BT_PREVIEW = { U: 5, C: 3, L: 3, A: 2, G: 3 };
+const BT_SHORT = { push: 'Push-Ups', sit: 'Sit-Ups', bridge: 'Bridges', curl: 'Curls', squat: 'Squats' };
+const BT_MOVES = BASELINE_FIELDS.filter(f => f.key !== 'lb');
+const btPrev = () => currentBaseline();
+const btPreview = (suit, base) => { const [name, pct, unit] = SUITS[suit].cards[BT_PREVIEW[suit]]; return { name, n: BT_PREVIEW[suit] + 1, v: R(base, pct), u: unit === 'sec' ? 'sec' : 'reps' }; };
+const btDelta = (d, cls = '') => d > 0 ? `<em class="bt-dl up${cls}">▲ +${d}</em>` : d < 0 ? `<em class="bt-dl dn${cls}">▼ ${d}</em>` : `<em class="bt-dl eq${cls}">= same</em>`;
+// Best earlier number for a move (curls only count tests at the same weight).
+const btBest = (key, lb) => Math.max(0, ...db.baselines.filter(b => key !== 'curl' || b.lb === lb).map(b => b[key] || 0));
+function btFeedback(f, v) {
+  const p = btPrev(), s = f.suit, pv = btPreview(s, v), cur = render.bt.vals;
+  if (!(v >= 1)) return '<div class="bt-fb none">Enter your number to see how it compares.</div>';
+  if (!p) return `<div class="bt-fb first">First test<small>Your ${pv.name} card (${pv.n}) will be ${pv.v} ${pv.u}.</small></div>`;
+  const d = v - p[f.key], old = btPreview(s, p[f.key]), at = f.key === 'curl' ? ` @ ${showWt(p.lb)} ${unitName()}` : '';
+  const wtUp = f.key === 'curl' && cur.lb > p.lb, wtDn = f.key === 'curl' && cur.lb < p.lb;
+  const best = d > 0 && v > btBest(f.key, cur.lb) ? (f.key === 'curl' ? ` New best at ${showWt(cur.lb)} ${unitName()}.` : ' New best.') : '';
+  const card = old.v === pv.v ? `Your ${pv.name} card stays at ${pv.v} ${pv.u}.` : `Your ${pv.name} card goes ${old.v} → ${pv.v} ${pv.u}.`;
+  const note = wtUp ? ` Heavier weight than last time (${showWt(p.lb)} → ${showWt(cur.lb)} ${unitName()}).` : wtDn ? ` Lighter weight than last time (${showWt(p.lb)} → ${showWt(cur.lb)} ${unitName()}).` : '';
+  const line = d > 0 ? `▲ +${d} since ${fmtDate(p.date)} (${p[f.key]}${at})` : d < 0 ? `▼ ${d} since ${fmtDate(p.date)} (${p[f.key]}${at})` : `= Same as ${fmtDate(p.date)} (${p[f.key]}${at})`;
+  const sub = d < 0 && !wtUp ? ' Retests can dip. Your cards just follow along.' : '';
+  return `<div class="bt-fb ${d > 0 ? 'up' : d < 0 ? 'dn' : 'eq'}">${line}<small>${best ? best.trim() + ' ' : ''}${card}${note}${sub}</small></div>`;
+}
+// Header for both the test and the report: small gold label, big title, date line.
+function btHead(title) {
+  const p = btPrev(), now = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  return `<header class="top bt-head"><button class="back" data-go="${baseBack()}">‹ Back</button><div class="bt-eb">Baseline Test</div><h1>${title}</h1>
+    <div class="bt-meta"><span>${now}</span><span>${p ? `Last test ${fmtDate(p.date)} · ${daysSince(p.date)} day${daysSince(p.date) === 1 ? '' : 's'}` : 'Your first test'}</span></div>`;
+}
+const btTitle = () => db.baselines.length ? `Week ${db.baselines.length + 1} Retest` : 'First Baseline';
 function baseline() {
-  const b = currentBaseline() || {};
-  $app.innerHTML = `
-    <header class="top"><button class="back" data-go="${baseBack()}">‹ Back</button><h1>Baseline Test</h1>
-      <p class="muted">One max set of each move, in good form. Stop at the first rep where form breaks. The last clean rep is your number.</p></header>
-    <form class="panel" id="bf">
-      ${BASELINE_FIELDS.map(f => `<label class="field"><span><i style="color:${SUITS[f.suit].color}">${SUITS[f.suit].symbol}</i> ${f.key === 'lb' ? `Curl weight (${unitName()})` : f.label}</span>
-        ${f.key === 'lb' ? `<input type="number" inputmode="decimal" step="any" min="0.5" max="999" name="lb" value="${b.lb ? showWt(b.lb) : ''}" required>`
-          : `<input type="number" inputmode="numeric" min="1" max="999" name="${f.key}" value="${b[f.key] || ''}" required>`}
-        <small class="muted">${f.hint}</small></label>`).join('')}
-      <button class="btn primary big" type="submit">Save Baseline</button>
-    </form>`;
-  document.getElementById('bf').onsubmit = e => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
+  const p = btPrev();
+  if (!render.bt) { const v = {}; for (const f of BASELINE_FIELDS) v[f.key] = p ? p[f.key] : (f.key === 'lb' ? db.classicLb || 20 : ''); render.bt = { step: 0, vals: v, dir: 0 }; }
+  const bt = render.bt, vals = bt.vals;
+  if (bt.step >= BT_MOVES.length) return btReport();
+  const f = BT_MOVES[bt.step], S = SUITS[f.suit];
+  const row = BT_MOVES.map((m, i) => {
+    const s = SUITS[m.suit];
+    if (i === bt.step) return `<div class="bt-mc cur"><span style="color:${s.color}">${s.symbol}</span><b>NOW</b></div>`;
+    if (i < bt.step) return `<button class="bt-mc up" data-btstep="${i}" aria-label="${m.label}"><span style="color:${s.color}">${s.symbol}</span><b>${vals[m.key]}</b>${p ? btDelta(vals[m.key] - p[m.key]) : '<em class="bt-dl eq">first</em>'}</button>`;
+    return `<div class="bt-mc dn"></div>`;
+  }).join('');
+  const num = (k, mode) => `<div class="bt-stp${mode === 'w' ? ' w' : ''}"><button type="button" data-btadj="${k}:-1" aria-label="Less">−</button>
+    <input type="number" inputmode="${mode === 'w' ? 'decimal' : 'numeric'}" step="any" min="${mode === 'w' ? 0.5 : 1}" max="999" data-btin="${k}" value="${mode === 'w' ? showWt(vals.lb) : vals[k]}">
+    <button type="button" data-btadj="${k}:1" aria-label="More">+</button></div>`;
+  const next = BT_MOVES[bt.step + 1];
+  $app.innerHTML = `${btHead(btTitle())}<div class="bt-row">${row}</div></header>
+    <section class="bt-card">
+      <div class="bt-band" style="background:${S.color}"><span>${S.symbol} ${S.name}</span><span>Move ${bt.step + 1} of ${BT_MOVES.length}</span></div>
+      <h2>${f.label.replace(/\b\w/g, c => c.toUpperCase())}</h2><p class="bt-cue">${f.hint}</p>
+      ${f.key === 'curl' ? `<div class="bt-nums">${num('curl')}<span class="bt-at">@</span>${num('lb', 'w')}</div><div class="bt-lab"><span>reps</span><span>${unitName()}</span></div>`
+        : `<div class="bt-nums">${num(f.key)}</div><div class="bt-lab"><span>reps</span></div>`}
+      <div class="bt-fbw">${btFeedback(f, +vals[f.key])}</div>
+    </section>
+    <div class="bt-nav">${bt.step ? `<button class="btn ghost" id="bt-prev">‹ ${BT_SHORT[BT_MOVES[bt.step - 1].key]}</button>` : ''}
+      <button class="btn primary" id="bt-next">${next ? `Next: ${BT_SHORT[next.key]} ›` : 'See Report ›'}</button></div>`;
+  const card = $app.querySelector('.bt-card');
+  if (bt.dir && motionOn()) card.animate([{ opacity: 0, transform: `translateX(${bt.dir * 40}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1)' });
+  bt.dir = 0;
+  const ok = () => +vals[f.key] >= 1 && (f.key !== 'curl' || +vals.lb > 0);
+  const refresh = () => { $app.querySelector('.bt-fbw').innerHTML = btFeedback(f, +vals[f.key]); $app.querySelector('#bt-next').disabled = !ok(); };
+  const setVal = (k, raw) => { if (k === 'lb') { const w = readWt(raw); if (w > 0) vals.lb = w; } else vals[k] = raw === '' ? '' : Math.max(1, Math.min(999, Math.round(+raw))); };
+  $app.querySelectorAll('[data-btin]').forEach(inp => inp.oninput = () => { setVal(inp.dataset.btin, inp.value); refresh(); });
+  $app.querySelectorAll('[data-btadj]').forEach(b => b.onclick = () => {
+    const [k, d] = b.dataset.btadj.split(':'), inp = $app.querySelector(`[data-btin="${k}"]`);
+    if (k === 'lb') { const step = unitName() === 'kg' ? 1 : 5; const v = Math.max(step, (+showWt(vals.lb) || 0) + step * d); inp.value = String(v); setVal('lb', v); }
+    else { const v = Math.max(1, (+vals[k] || 0) + +d); vals[k] = v; inp.value = v; }
+    refresh();
+  });
+  $app.querySelectorAll('[data-btstep]').forEach(b => b.onclick = () => { bt.dir = -1; bt.step = +b.dataset.btstep; render(); });
+  const prev = $app.querySelector('#bt-prev'); if (prev) prev.onclick = () => { bt.dir = -1; bt.step--; render(); };
+  $app.querySelector('#bt-next').onclick = () => { if (!ok()) return; bt.dir = 1; bt.step++; render(); };
+  refresh();
+}
+// After the fifth move: how this test compares with the last one, and how the deck changes. Nothing is saved until Save.
+function btReport() {
+  const p = btPrev(), v = render.bt.vals;
+  const ds = BT_MOVES.map(f => p ? v[f.key] - p[f.key] : 0);
+  const mx = Math.max(...BT_MOVES.map(f => Math.max(v[f.key], p ? p[f.key] : 0))) * 1.12;
+  const total = ds.reduce((a, b) => a + b, 0), upN = ds.filter(d => d > 0).length, bi = ds.indexOf(Math.max(...ds));
+  const big = BT_MOVES[bi], sg = n => (n > 0 ? '+' : '') + n;
+  const hl = p ? `<section class="panel"><div class="bt-hl"><div><b>${sg(total)} rep${Math.abs(total) === 1 ? '' : 's'}</b>total, all moves</div>
+      <div>${ds[bi] > 0 ? `<b><i style="color:${SUITS[big.suit].color}">${SUITS[big.suit].symbol}</i> +${ds[bi]}</b>biggest gain` : '<b>None</b>no gains this time'}</div>
+      <div><b>${upN} of ${BT_MOVES.length}</b>moves up</div></div></section>` : '';
+  const bars = BT_MOVES.map((f, i) => { const s = SUITS[f.suit]; return `<button class="bt-br" data-btstep="${i}" aria-label="Edit ${f.label}"><span class="bt-sb" style="background:${s.color}">${s.symbol}</span>
+      <span class="bt-tr"><span style="width:${v[f.key] / mx * 100}%;background:${s.color}"></span>${p ? `<i style="left:${p[f.key] / mx * 100}%"></i>` : ''}</span>
+      <b>${v[f.key]}</b>${p ? btDelta(ds[i]) : '<em class="bt-dl eq">first</em>'}</button>`; }).join('');
+  const deck = BT_MOVES.map(f => { const s = SUITS[f.suit], n = btPreview(f.suit, v[f.key]), o = p ? btPreview(f.suit, p[f.key]) : null;
+    return `<div class="bt-imp"><span><i style="color:${s.color}">${s.symbol}</i> ${n.name} (${n.n})</span><b>${o && o.v !== n.v ? `${o.v} → ` : ''}${n.v} ${n.u}</b></div>`; }).join('');
+  $app.innerHTML = `${btHead('Baseline Report')}</header>
+    ${hl}
+    <section class="panel"><h2>Move by Move</h2>${bars}
+      <p class="muted small bt-key">Curls at ${showWt(v.lb)} ${unitName()}.${p ? ' Black tick = last test.' : ''} Tap a move to change it.</p></section>
+    <section class="panel"><h2>Your Deck Next Game</h2>${deck}</section>
+    <button class="btn primary big" id="bt-save">Save Baseline</button>
+    <button class="btn ghost" id="bt-edit">Edit a Number</button>`;
+  if (motionOn()) $app.querySelectorAll('.bt-tr > span').forEach((b, i) => b.animate([{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: 600, delay: 120 + i * 80, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'backwards' }));
+  $app.querySelectorAll('[data-btstep]').forEach(b => b.onclick = () => { render.bt.dir = -1; render.bt.step = +b.dataset.btstep; render(); });
+  $app.querySelector('#bt-edit').onclick = () => { render.bt.dir = -1; render.bt.step = BT_MOVES.length - 1; render(); };
+  $app.querySelector('#bt-save').onclick = () => {
     const nb = { date: new Date().toISOString() };
-    for (const f of BASELINE_FIELDS) nb[f.key] = f.key === 'lb' ? Math.max(1, readWt(fd.get('lb'))) : Math.max(1, Math.round(+fd.get(f.key)));
-    db.baselines.push(nb); save();
-    toast(['Baseline saved']); go(render.baseFrom === 'pyramid' ? 'setup' : ['mydeck', 'menu'].includes(render.baseFrom) ? render.baseFrom : 'home');
+    for (const f of BASELINE_FIELDS) nb[f.key] = f.key === 'lb' ? Math.max(0.5, v.lb) : Math.max(1, Math.round(+v[f.key]));
+    db.baselines.push(nb); save(); render.bt = null;
+    toast(['Baseline saved']); go(BASE_SAVE[render.baseFrom] || 'menu');
   };
 }
 
@@ -2703,7 +2791,8 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-go]');
   if (!t || dealing) return;
   if (t.dataset.go === 'hand') { render.handDate = t.dataset.date; render.confirmDelHand = false; render.handFrom = render.view === 'history' ? 'history' : 'mydeck'; }
-  if (t.dataset.go === 'baseline' && render.view !== 'baseline') render.baseFrom = render.view;
+  // The menu is the default screen, so render.view can still be empty there.
+  if (t.dataset.go === 'baseline' && render.view !== 'baseline') render.baseFrom = render.view || (db.game ? 'play' : 'menu');
   const motion = motionOn();
   if (motion && t.classList.contains('flipcard')) dealToFlip(t);
   else if (motion && render.view === 'flip' && t.dataset.go === 'menu') dropToMenu();
