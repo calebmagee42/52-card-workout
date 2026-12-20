@@ -377,6 +377,7 @@ textarea.fb { resize: vertical; min-height: 140px; margin-bottom: 10px; display:
   border-radius: 999px; margin-top: 2px; cursor: pointer; box-shadow: 0 2px 0 var(--gold-dark); }
 /* Settings > Workout > Show how-to text: off covers the printed how-to line on suit cards. */
 .card.nohow::after { content: ''; position: absolute; left: 9%; right: 9%; top: 70.6%; height: 9%; background: #fefdf9; pointer-events: none; }
+.card.nohow.cls::after { top: 71.3%; height: 8%; background: #f0e1c4; }
 /* Settings > Display > Text size: scales the whole app. The card's height limit is divided back out so it still fits the screen. */
 :root { --z: 1; }
 html[data-text="s"] { --z: .9; }
