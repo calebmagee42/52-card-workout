@@ -1842,7 +1842,9 @@ function setup() {
     if (pyr && pyr.deck === 'deck' && !currentBaseline()) { render.baseFrom = 'pyramid'; toast(['Take your baseline test first. The Deck needs it for reps.']); return go('baseline'); }
     if (pyr) db.pyrLast = pyr;
     db.game = newGame(mode, db.classicLb, render.ws, render.wsFrom, render.fz, render.btc, pyr); db.game.flipped = true; save();
-    Sfx.play('shuffle'); play.delay = 0.7; go('play');
+    Sfx.play('shuffle');
+    if (motionOn()) return cutToPlay(mode);
+    play.delay = 0.7; go('play');
   };
   document.getElementById('cancel').onclick = () => { if (dealing) return; motionOn() ? setupToFlip(mode) : go('flip'); };
   const o = document.getElementById('ws-open'); if (o) o.onclick = () => { render.wsOpen = true; refreshSetup(); };
@@ -2084,6 +2086,7 @@ function play() {
   // face-down rest card just flips over.
   const cardEl = $app.querySelector('.card');
   if (play.flipFrom) { const fl = play.flipFrom; play.flipFrom = null; if (fresh && motionOn()) flipUp(fl, cardEl); else fl.remove(); }
+  else if (play.noDeal) play.noDeal = false;
   else if (fresh && motionOn()) dealIn(cardEl, g.mode);
   // Auto-start timed cards (Adjust settings): the countdown starts as soon as the card is up.
   if (fresh && secs && ws.auto) Timer.start(secs, c);
@@ -2325,6 +2328,79 @@ function settleToMenu() {
   // 4. The menu's header and tiles rise in.
   parts.forEach((e, i) => an(e, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 360, delay: T4 + 120 + i * 100 }));
   const END = T4 + 120 + (parts.length - 1) * 100 + 360;
+  let over = false;
+  const finish = () => { if (over) return; over = true; clearTimeout(tm);
+    A.forEach(a => { try { a.cancel(); } catch (e) {} }); extra.forEach(x => x.remove()); dealing = false; };
+  shield.onclick = finish;
+  const tm = setTimeout(finish, END);
+}
+// Begin -> workout, "Cut & Flip" with the Triple Cut: the Shuffled card back lifts out as the deck and comes down
+// into the card spot, the top and middle packets whip out to each side and slap back down in swapped order, a gold
+// shine sweeps the deck, then the top card turns over (Deal & Flip's turn). Tap anywhere to skip.
+function cutToPlay(mode) {
+  const hl = $app.querySelector('.hlcard img');
+  if (!hl) { play.delay = 0.7; return go('play'); }
+  dealing = true;
+  const ar = $app.getBoundingClientRect(), old = $app.cloneNode(true), hr = hl.getBoundingClientRect();
+  old.removeAttribute('id'); [...old.querySelectorAll('[id]')].forEach(x => x.removeAttribute('id'));
+  Object.assign(old.style, { position: 'fixed', left: ar.left + 'px', top: ar.top + 'px', width: ar.width + 'px', margin: 0, zIndex: 30, pointerEvents: 'none' });
+  // The first card's flip sound lands with the flip; play() skips its own deal-in.
+  play.delay = 2; play.noDeal = true; go('play'); scrollTo(0, 0);
+  const card = $app.querySelector('.card');
+  if (!card) { play.noDeal = false; dealing = false; return; }
+  document.body.appendChild(old);
+  const oh = old.querySelector('.hlcard img'); if (oh) oh.style.visibility = 'hidden';
+  const O = { head: old.querySelector('.shead'), parts: [...old.children].filter(e => !e.classList.contains('shead')) };
+  const cr = card.getBoundingClientRect(), cw = cr.width, ch = cw * 1.4, BACK = backOf(mode, db.game);
+  const extra = [old];
+  const mk = (z, dim) => { const d = document.createElement('div'); d.className = 'flyback';
+    Object.assign(d.style, { left: cr.left + 'px', top: cr.top + 'px', width: cw + 'px', height: ch + 'px', backgroundImage: `url("${BACK}")`, zIndex: z, transformOrigin: '50% 50%' });
+    if (dim) d.style.filter = 'brightness(.55)';
+    document.body.appendChild(d); extra.push(d); return d; };
+  const P = [0, 1, 2].map(i => mk(50 + i)), edge = [3, 2, 1].map(i => [mk(47, true), i]);
+  const sw = document.createElement('div'); sw.className = 'trshine';
+  Object.assign(sw.style, { left: cr.left + 'px', top: cr.top + 'px', width: cw + 'px', height: ch + 'px' });
+  const band = document.createElement('i'); sw.appendChild(band);
+  const shield = document.createElement('div'); shield.className = 'trshield';
+  document.body.append(sw, shield); extra.push(sw, shield);
+  const A = [];
+  const an = (el, k, o) => { const a = el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)); A.push(a); return a; };
+  const easeIn = 'cubic-bezier(.5,0,.8,.4)', ez = 'cubic-bezier(.45,0,.2,1)';
+  const fromHl = `translate(${hr.left + hr.width / 2 - (cr.left + cw / 2)}px,${hr.top + hr.height / 2 - (cr.top + ch / 2)}px) scale(${hr.width / cw})`;
+  // 1. Shuffled clears: panels sink, the header lifts; the deck travels from the Shuffled card into the card spot.
+  O.parts.slice().reverse().forEach((p, i) => an(p, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(80px)' }], { duration: 360, delay: i * 55, easing: 'cubic-bezier(.6,0,.8,.3)' }));
+  if (O.head) an(O.head, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-14px)' }], { duration: 300, delay: 100, easing: easeIn });
+  an(old, [{ opacity: 1 }, { opacity: 0 }], { duration: 1, delay: 600, fill: 'forwards' });
+  const T1 = 120, T2 = T1 + 520;
+  P.forEach(e => an(e, [{ transform: fromHl }, { transform: 'none' }], { duration: 520, delay: T1, easing: ez }));
+  edge.forEach(([e, i]) => an(e, [{ transform: fromHl, opacity: 0 }, { transform: `translate(${i * 2}px,${i * 2.5}px)`, opacity: 1 }], { duration: 520, delay: T1, easing: ez }));
+  an(card, [{ opacity: 0 }, { opacity: 0 }], { duration: 1 });
+  // 2. The Triple Cut: top packet whips out up-right, middle out left, the bottom hops...
+  const C = T2 + 40, out1 = `translate(${cw * .7}px,${-ch * .16}px) rotate(14deg)`, out2 = `translate(${-cw * .7}px,${-ch * .06}px) rotate(-12deg)`, pop = 'cubic-bezier(.2,.9,.3,1.25)';
+  an(P[2], [{ transform: 'none' }, { transform: out1 }], { duration: 230, delay: C, easing: pop, fill: 'forwards' });
+  an(P[1], [{ transform: 'none' }, { transform: out2 }], { duration: 230, delay: C + 90, easing: pop, fill: 'forwards' });
+  an(P[0], [{ transform: 'none' }, { transform: 'translateY(-10px) rotate(-1.5deg)' }, { transform: 'none' }], { duration: 300, delay: C + 200, easing: 'ease-in-out', fill: 'forwards' });
+  // ...then they slap back down in swapped order, each with a thump.
+  const thump = (t, k) => [...P, ...edge.map(x => x[0])].forEach(e => an(e, [{ scale: '1' }, { scale: `${1 - .035 * k}` }, { scale: '1' }], { duration: 170, delay: t, easing: 'ease-out', fill: 'forwards' }));
+  const L1 = C + 430, L2 = L1 + 200, slam = 'cubic-bezier(.5,0,.9,.5)';
+  an(P[2], [{ transform: out1, zIndex: 51 }, { transform: 'translateY(-24px) rotate(3deg) scale(1.06)', zIndex: 51, offset: .7 }, { transform: 'none', zIndex: 51 }], { duration: 200, delay: L1, easing: slam, fill: 'forwards' });
+  thump(L1 + 200, .8);
+  an(P[1], [{ transform: out2, zIndex: 52 }, { transform: 'translateY(-30px) rotate(-3deg) scale(1.08)', zIndex: 52, offset: .7 }, { transform: 'none', zIndex: 52 }], { duration: 200, delay: L2, easing: slam, fill: 'forwards' });
+  thump(L2 + 200, 1.3);
+  const E = L2 + 200;
+  // 3. Gold shine across the squared deck, then the top card turns over into the first card.
+  an(band, [{ left: '-60%' }, { left: '120%' }], { duration: 380, delay: E + 80, easing: 'ease-in-out' });
+  const F = E + 420;
+  an(P[1], [{ transform: 'perspective(1200px) rotateY(0deg)' }, { transform: 'perspective(1200px) rotateY(90deg)' }], { duration: 150, delay: F, easing: easeIn, fill: 'forwards' });
+  an(P[1], [{ opacity: 1 }, { opacity: 0 }], { duration: 1, delay: F + 150, fill: 'forwards' });
+  [P[0], P[2], ...edge.map(x => x[0])].forEach(e => an(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 160, delay: F + 50, fill: 'forwards' }));
+  an(card, [{ opacity: 0 }, { opacity: 1 }], { duration: 1, delay: F + 150 });
+  an(card, [{ transform: 'perspective(1200px) rotateY(-90deg)' }, { transform: 'perspective(1200px) rotateY(0deg)' }], { duration: 220, delay: F + 150 });
+  // 4. The score bar drops in above, the buttons rise in below.
+  const kids = [...$app.children].filter(e => e !== card && e.id !== 'modal'), ci = [...$app.children].indexOf(card);
+  kids.forEach(e => { const above = [...$app.children].indexOf(e) < ci;
+    an(e, [{ opacity: 0, transform: `translateY(${above ? -16 : 40}px)` }, { opacity: 1, transform: 'none' }], { duration: above ? 340 : 380, delay: F + 40 + (above ? 0 : 90) }); });
+  const END = Math.max(F + 370, F + 40 + 90 + 380);
   let over = false;
   const finish = () => { if (over) return; over = true; clearTimeout(tm);
     A.forEach(a => { try { a.cancel(); } catch (e) {} }); extra.forEach(x => x.remove()); dealing = false; };

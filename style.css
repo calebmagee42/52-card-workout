@@ -888,6 +888,8 @@ html, body { overflow-x: hidden; }
 /* End of workout -> Results ("Gather the Deck"): the pile of card backs, and a clear layer that lets a tap skip ahead. */
 .trpile { position: fixed; margin: 0; pointer-events: none; border-radius: 6%; box-shadow: 0 8px 20px rgba(0,0,0,.45); }
 .trshield { position: fixed; inset: 0; z-index: 70; }
+.trshine { position: fixed; z-index: 60; border-radius: 4%; overflow: hidden; pointer-events: none; }
+.trshine i { position: absolute; top: -20%; left: -60%; width: 45%; height: 140%; transform: rotate(18deg); background: linear-gradient(90deg, rgba(255,230,150,0), rgba(255,236,170,.75), rgba(255,230,150,0)); }
 
 /* Baseline Test: one move at a time under a row of five cards, then a report before saving. */
 .bt-head .bt-eb { margin-top: 16px; font: 700 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; letter-spacing: 3px; text-transform: uppercase; color: var(--gold); }
