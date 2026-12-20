@@ -2059,7 +2059,7 @@ function play() {
     ${scorebar(g, left)}${g.pyr ? pyrStrip(g) : fzRibbon(g)}
     ${dbl > 1 ? `<p class="banner dd">${id === 'W2' ? `Double Down again! Next card is ×${dbl * 2}: reps and points.` : dbl === 2 ? 'Double Down! Reps and points are doubled on this card.' : `Double Double! Reps and points ×${dbl} on this card.`}</p>` : ''}
     ${isRepeat ? `<p class="banner dd">Double Down was the last card. Do another set of this card.</p>` : ''}
-    <div class="card${g.fz || g.pyr ? ' fzcard' : ''}${secs && timerPref().style === 'integrated' ? ' timed' : ''}${!pref().howTo && id[0] !== 'W' ? ' nohow' : ''}">
+    <div class="card${g.fz || g.pyr ? ' fzcard' : ''}${secs && timerPref().style === 'integrated' ? ' timed' : ''}${!pref().howTo && id[0] !== 'W' ? ' nohow' : ''}${RM === 'classic' && id[0] !== 'W' ? ' cls' : ''}">
       <img src="${cardImage(id, RM)}" alt="${esc(c.name)}">
       <div class="pill${lab.main.length > 14 ? ' long' : ''}">${esc(lab.main)}</div>
       <div class="sub"><span class="m">${esc(lab.sub)}</span>${lab.worth ? `<span class="w">${esc(lab.worth)}</span>` : ''}</div>
