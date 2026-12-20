@@ -2278,6 +2278,59 @@ function toResults(g, slid) {
   shield.onclick = finish;
   const tm = setTimeout(finish, END);
 }
+// Results -> Main Menu ("Turn & Settle"): the panels sink away, the card back at the top of Results comes down to
+// the Flip spot, grows, turns over to the Art Deco back and settles, then the menu rises in. Tap anywhere to skip.
+function settleToMenu() {
+  const back = $app.querySelector('.rhead .rback');
+  if (!back) return go('menu');
+  dealing = true;
+  // Copy Results so it can leave while the menu renders underneath. Layout sizes are read before it's replaced.
+  const ar = $app.getBoundingClientRect(), old = $app.cloneNode(true), brr = back.getBoundingClientRect(), bw = back.offsetWidth, bh = back.offsetHeight;
+  old.removeAttribute('id'); [...old.querySelectorAll('[id]')].forEach(x => x.removeAttribute('id'));
+  Object.assign(old.style, { position: 'fixed', left: ar.left + 'px', top: ar.top + 'px', width: ar.width + 'px', margin: 0, zIndex: 30, pointerEvents: 'none' });
+  go('menu');
+  const card = $app.querySelector('.flipcard');
+  if (!card) { dealing = false; return; }
+  document.body.appendChild(old);
+  const O = { back: old.querySelector('.rback'), words: [...old.querySelectorAll('.rhead h1, .rhead .rk, .rhead .rorn, .rhead .fzwrap')],
+    panels: [...old.querySelectorAll('section.panel'), old.querySelector('.rfoot')].filter(Boolean) };
+  const parts = [...$app.querySelectorAll('.menuhead,.menupair')], fr = card.getBoundingClientRect();
+  // A free copy of the header card at its exact spot (a rotated element's rect is its rotated box, so centre the layout size on it).
+  const bx = brr.left + brr.width / 2 - bw / 2, by = brr.top + brr.height / 2 - bh / 2;
+  const fly = document.createElement('img'); fly.src = back.src; fly.alt = ''; fly.className = 'trpile';
+  Object.assign(fly.style, { left: bx + 'px', top: by + 'px', width: bw + 'px', height: bh + 'px', zIndex: 50, transformOrigin: '50% 50%', borderRadius: '6px' });
+  O.back.style.visibility = 'hidden';
+  const deco = document.createElement('div'); deco.className = 'flyer';
+  Object.assign(deco.style, { left: fr.left + 'px', top: fr.top + 'px', width: fr.width + 'px', height: fr.height + 'px', backgroundImage: `url(${MENU_BACK})`, zIndex: 51, transformOrigin: '50% 50%' });
+  const shield = document.createElement('div'); shield.className = 'trshield';
+  document.body.append(fly, deco, shield);
+  const A = [], extra = [old, fly, deco, shield];
+  const an = (el, k, o) => { const a = el.animate(k, Object.assign({ easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }, o)); A.push(a); return a; };
+  const show = (el, at) => an(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 1, delay: at });
+  // 1. The panels sink back down (the reverse of how they dealt in); the title and mode line lift and fade.
+  O.panels.slice().reverse().forEach((p, i) => an(p, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(80px)' }], { duration: 380, delay: i * 70, easing: 'cubic-bezier(.6,0,.8,.3)' }));
+  O.words.forEach((e, i) => an(e, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-12px)' }], { duration: 300, delay: 120 + i * 40, easing: 'cubic-bezier(.5,0,.8,.4)' }));
+  an(old, [{ opacity: 1 }, { opacity: 0 }], { duration: 1, delay: 700, fill: 'forwards' });
+  // 2. The header card comes down to the Flip spot and grows, straightening as it goes...
+  const to = (extra = '') => `translate(${fr.left + fr.width / 2 - (bx + bw / 2)}px,${fr.top + fr.height / 2 - (by + bh / 2)}px) scale(${fr.width / bw}) ${extra}`;
+  const T1 = 260, T2 = T1 + 560, T3 = T2 + 170, T4 = T3 + 190;
+  an(fly, [{ transform: 'rotate(-5deg)' }, { transform: to() }], { duration: 560, delay: T1, easing: 'cubic-bezier(.45,0,.2,1)' });
+  // 3. ...turns over to the Art Deco back (same turn as Gather & Turn) and settles with a small press.
+  an(fly, [{ transform: to('scaleX(1)') }, { transform: to('scaleX(0.001)') }], { duration: 170, delay: T2, easing: 'cubic-bezier(.6,0,1,1)', fill: 'forwards' });
+  an(fly, [{ opacity: 1 }, { opacity: 0 }], { duration: 1, delay: T3, fill: 'forwards' });
+  show(deco, T3);
+  an(deco, [{ transform: 'scaleX(0.001)' }, { transform: 'scaleX(1)' }], { duration: 190, delay: T3, easing: 'cubic-bezier(0,0,.4,1)' });
+  an(deco, [{ transform: 'none' }, { transform: 'translateY(6px) scale(.985)', offset: .4 }, { transform: 'none' }], { duration: 260, delay: T4, easing: 'ease-out', fill: 'forwards' });
+  show(card, T4 + 260); an(deco, [{ opacity: 1 }, { opacity: 0 }], { duration: 1, delay: T4 + 261, fill: 'forwards' });
+  // 4. The menu's header and tiles rise in.
+  parts.forEach((e, i) => an(e, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 360, delay: T4 + 120 + i * 100 }));
+  const END = T4 + 120 + (parts.length - 1) * 100 + 360;
+  let over = false;
+  const finish = () => { if (over) return; over = true; clearTimeout(tm);
+    A.forEach(a => { try { a.cancel(); } catch (e) {} }); extra.forEach(x => x.remove()); dealing = false; };
+  shield.onclick = finish;
+  const tm = setTimeout(finish, END);
+}
 // Deal a card face down from the top right into the card's spot, then (unless it stays face down) flip it up.
 async function dealIn(card, mode, stayDown) {
   if (!card) return;
@@ -2798,6 +2851,7 @@ document.addEventListener('click', e => {
   else if (motion && render.view === 'flip' && t.dataset.go === 'menu') dropToMenu();
   else if (motion && $app.querySelector('.menuhead') && t.dataset.go === 'mydeck') dealToDeck();
   else if (motion && render.view === 'mydeck' && t.dataset.go === 'menu') sweepToMenu();
+  else if (motion && $app.querySelector('.rhead .rback') && t.dataset.go === 'menu') settleToMenu();
   else if (motion && $app.querySelector('.menuhead') && t.dataset.go === 'settings') gearOpen();
   else if (motion && render.view === 'settings' && t.dataset.go === 'menu') gearClose();
   else if (motion && render.view === 'mydeck' && t.dataset.go === 'hand') handOpen(t);
